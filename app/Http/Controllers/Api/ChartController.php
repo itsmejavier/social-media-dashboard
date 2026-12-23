@@ -12,6 +12,19 @@ use Illuminate\Support\Facades\DB;
 
 class ChartController extends Controller
 {
+    private const GENDER_ORDER = ['Female', 'Male', 'Non-Binary', 'Prefer not to say'];
+    private const DEVICE_ORDER = ['Smartphone', 'Tablet', 'Laptop/PC'];
+    private const SMALL_N_THRESHOLD = 30;
+    private const CORRELATION_FIELDS = [
+        ['Age', 'age'],
+        ['Daily Usage (hours)', 'daily_usage_hours'],
+        ['Weekend Extra Hours', 'weekend_extra_hours'],
+        ['Sleep Duration (hours)', 'sleep_duration_hours'],
+        ['Sleep Quality Score', 'sleep_quality_score'],
+        ['Perceived Stress Score', 'perceived_stress_score'],
+        ['Mental Health Index', 'mental_health_index'],
+        ['Academic Performance (GPA)', 'academic_performance_gpa'],
+    ];
     private const USAGE_ORDER = ['<3 hours', '3-<5 hours', '5-<7 hours', '7-<10 hours', '10+ hours'];
     private const LATE_NIGHT_ORDER = ['No', 'Yes'];
     private const COMPARISON_ORDER = ['Never', 'Rarely', 'Sometimes', 'Frequently', 'Always'];
@@ -33,7 +46,7 @@ class ChartController extends Controller
 
     public function show(Request $request, string $name, SocialMediaChartCatalog $catalog): JsonResponse
     {
-        $chart = $catalog->findRowChart($name);
+        $chart = $catalog->findChart($name);
         if ($chart === null) {
             return response()->json(['message' => 'Chart tidak ditemukan.'], 404);
         }
@@ -60,17 +73,25 @@ class ChartController extends Controller
         $query = SocialMediaFilters::apply(DB::table('social_media_records'), $filters);
         $condition = SocialMediaFilters::conditionName($filters);
         $total = (int) (clone $query)->count();
-        $rows = (clone $query)
-            ->orderBy('student_id')
-            ->get($databaseColumns)
-            ->map(fn (object $row): array => $this->mapRow($row, $columns))
-            ->all();
+        if ($name === 'daily_usage_to_gender_and_device') {
+            $rows = $this->genderDeviceSummary($query);
+        } elseif ($name === 'corr_chart') {
+            $rows = $this->correlationSummary($query);
+        } else {
+            $rows = (clone $query)
+                ->orderBy('student_id')
+                ->get($databaseColumns)
+                ->map(fn (object $row): array => $this->mapRow($row, $columns))
+                ->all();
+        }
 
         return response()->json([
             'data' => [
                 'chart' => $name,
                 'condition' => $condition,
-                'data_format' => 'wide',
+                'data_format' => in_array($name, ['daily_usage_to_gender_and_device', 'corr_chart'], true)
+                    ? 'summary'
+                    : 'wide',
                 'columns' => $columns,
                 'rows' => $rows,
             ],
@@ -102,6 +123,84 @@ class ChartController extends Controller
         return $mapped;
     }
 
+    private function genderDeviceSummary(Builder $query): array
+    {
+        $grouped = (clone $query)
+            ->select(['gender', 'device_type'])
+            ->selectRaw('count(daily_usage_hours) as group_n')
+            ->selectRaw('avg(daily_usage_hours) as mean_daily_usage_hours')
+            ->selectRaw(
+                'CASE WHEN count(daily_usage_hours) >= ? THEN avg(daily_usage_hours) - 1.96 * stddev_samp(daily_usage_hours) / sqrt(count(daily_usage_hours)) ELSE NULL END as ci_lower',
+                [self::SMALL_N_THRESHOLD]
+            )
+            ->selectRaw(
+                'CASE WHEN count(daily_usage_hours) >= ? THEN avg(daily_usage_hours) + 1.96 * stddev_samp(daily_usage_hours) / sqrt(count(daily_usage_hours)) ELSE NULL END as ci_upper',
+                [self::SMALL_N_THRESHOLD]
+            )
+            ->groupBy('gender', 'device_type')
+            ->get()
+            ->keyBy(static fn (object $row): string => $row->gender."\0".$row->device_type);
+
+        $rows = [];
+        foreach (self::GENDER_ORDER as $gender) {
+            foreach (self::DEVICE_ORDER as $device) {
+                $summary = $grouped->get($gender."\0".$device);
+                $groupN = $summary === null ? 0 : (int) $summary->group_n;
+                $rows[] = [
+                    'Gender' => $gender,
+                    'Device_Type' => $device,
+                    'Mean_Daily_Usage_Hours' => $this->finiteFloatOrNull($summary?->mean_daily_usage_hours),
+                    'CI_Lower' => $this->finiteFloatOrNull($summary?->ci_lower),
+                    'CI_Upper' => $this->finiteFloatOrNull($summary?->ci_upper),
+                    'Group_N' => $groupN,
+                    'Small_Flag' => $groupN < self::SMALL_N_THRESHOLD ? 'SMALL n (<30)' : '',
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    private function correlationSummary(Builder $query): array
+    {
+        $selects = [];
+        foreach (self::CORRELATION_FIELDS as $rowIndex => [, $rowColumn]) {
+            foreach (self::CORRELATION_FIELDS as $columnIndex => [, $columnColumn]) {
+                $selects[] = 'corr("'.$rowColumn.'", "'.$columnColumn.'") as "r_'.$rowIndex.'_'.$columnIndex.'"';
+                $selects[] = 'count(*) FILTER (WHERE "'.$rowColumn.'" IS NOT NULL AND "'.$columnColumn.'" IS NOT NULL) as "n_'.$rowIndex.'_'.$columnIndex.'"';
+            }
+        }
+
+        $aggregate = (clone $query)->selectRaw(implode(', ', $selects))->first();
+        $rows = [];
+        foreach (self::CORRELATION_FIELDS as $columnIndex => [$columnLabel]) {
+            foreach (self::CORRELATION_FIELDS as $rowIndex => [$rowLabel]) {
+                $correlation = $this->finiteFloatOrNull($aggregate?->{'r_'.$rowIndex.'_'.$columnIndex});
+                $pairwiseN = (int) ($aggregate?->{'n_'.$rowIndex.'_'.$columnIndex} ?? 0);
+                $rows[] = [
+                    'row' => $rowLabel,
+                    'column' => $columnLabel,
+                    'r' => $correlation,
+                    'pairwise_n' => $pairwiseN,
+                    'label' => $correlation === null ? 'n/a' : number_format($correlation, 2, '.', ''),
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    private function finiteFloatOrNull(mixed $value): ?float
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $number = (float) $value;
+
+        return is_finite($number) ? $number : null;
+    }
+
     private function metaFor(string $name, Builder $query, string $condition, array $columns, int $total): array
     {
         $meta = [
@@ -110,6 +209,31 @@ class ChartController extends Controller
             'n_total' => $total,
             'columns' => $columns,
         ];
+
+        if ($name === 'daily_usage_to_gender_and_device') {
+            return $meta + [
+                'title' => 'Mean Daily Usage by Gender and Device',
+                'subtitle' => $this->nSubtitle($total, [
+                    'Mean with 95% CI; observational data, not causal evidence; groups with n < 30 are marked and CI hidden.',
+                ]),
+                'n_valid' => $this->validN($query, 'daily_usage_hours'),
+                'small_n_threshold' => self::SMALL_N_THRESHOLD,
+                'confidence_level' => 0.95,
+            ];
+        }
+
+        if ($name === 'corr_chart') {
+            $caveat = 'Pearson correlation; pairwise valid n is shown in each tooltip; observational data, not causal evidence.';
+            if ($total < self::SMALL_N_THRESHOLD) {
+                $caveat .= ' Correlation may be unstable when n < 30.';
+            }
+
+            return $meta + [
+                'title' => 'Correlation Matrix',
+                'subtitle' => $this->nSubtitle($total, [$caveat]),
+                'pairwise_n_rule' => 'Pairwise complete observations per row/column pair.',
+            ];
+        }
 
         if ($name === 'usage_hist') {
             return $meta + [

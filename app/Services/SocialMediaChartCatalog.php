@@ -6,16 +6,11 @@ use RuntimeException;
 
 final class SocialMediaChartCatalog
 {
-    private const EXCLUDED_CHARTS = [
-        'daily_usage_to_gender_and_device',
-        'corr_chart',
-    ];
-
     private ?array $manifest = null;
 
-    public function findRowChart(string $name): ?array
+    public function findChart(string $name): ?array
     {
-        foreach ($this->rowCharts() as $chart) {
+        foreach ($this->charts() as $chart) {
             if (($chart['name'] ?? null) === $name) {
                 return $chart;
             }
@@ -24,12 +19,9 @@ final class SocialMediaChartCatalog
         return null;
     }
 
-    public function rowCharts(): array
+    public function charts(): array
     {
-        return array_values(array_filter(
-            $this->manifest()['charts'],
-            static fn (array $chart): bool => !in_array($chart['name'] ?? null, self::EXCLUDED_CHARTS, true)
-        ));
+        return $this->manifest()['charts'];
     }
 
     public function manifest(): array
