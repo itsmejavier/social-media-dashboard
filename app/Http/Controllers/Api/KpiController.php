@@ -3,53 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\SocialMediaFilters;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
 class KpiController extends Controller
 {
-    private const FILTERS = [
-        'platform' => 'primary_platform',
-        'academic_level' => 'academic_level',
-        'gender' => 'gender',
-        'device_type' => 'device_type',
-        'age_group' => 'age_group',
-        'daily_usage_category' => 'daily_usage_category',
-        'late_night_usage' => 'late_night_usage',
-    ];
-
     public function __invoke(Request $request)
     {
-        $unknown = array_diff(array_keys($request->query()), array_keys(self::FILTERS));
-        if ($unknown) {
-            return response()->json(['message' => 'Filter tidak dikenal: ' . implode(', ', $unknown)], 422);
+        $filters = SocialMediaFilters::validate($request);
+        if ($filters instanceof JsonResponse) {
+            return $filters;
         }
 
-        $rules = [];
-        foreach (self::FILTERS as $param => $column) {
-            $rules[$param] = ['sometimes', 'array'];
-            $rules["$param.*"] = $param === 'late_night_usage'
-                ? ['in:true,false']
-                : ['string', "exists:social_media_records,$column"];
-        }
-        $validator = Validator::make($request->query(), $rules);
-        if ($validator->fails()) {
-            return response()->json(['errors' => $validator->errors()], 422);
-        }
-        $filters = $validator->validated();
-
-        $query = DB::table('social_media_records');
-        foreach (self::FILTERS as $param => $column) {
-            if (empty($filters[$param])) {
-                continue;
-            }
-            $values = $filters[$param];
-            if ($param === 'late_night_usage') {
-                $values = array_map(fn ($v) => $v === 'true', $values);
-            }
-            $query->whereIn($column, $values);
-        }
+        $query = SocialMediaFilters::apply(DB::table('social_media_records'), $filters);
 
         $r = $query->selectRaw("
             count(*) AS records,
