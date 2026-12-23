@@ -19,6 +19,11 @@ final class SocialMediaFilters
         'late_night_usage' => 'late_night_usage',
     ];
 
+    public static function definitions(): array
+    {
+        return self::FILTERS;
+    }
+
     public static function validate(Request $request): array|JsonResponse
     {
         $unknown = array_diff(array_keys($request->query()), array_keys(self::FILTERS));
