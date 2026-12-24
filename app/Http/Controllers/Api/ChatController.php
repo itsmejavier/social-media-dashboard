@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Services\ChatService;
+use App\Support\SocialMediaFilters;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+final class ChatController extends Controller
+{
+    public function __invoke(Request $request, ChatService $chat): JsonResponse
+    {
+        try {
+            $validated = Validator::make($request->all(), [
+                'message' => ['required', 'string', 'min:1', 'max:2000'],
+                'history' => ['sometimes', 'array', 'max:10'],
+                'history.*' => ['required', 'array:speaker,text'],
+                'history.*.speaker' => ['required', 'string', 'in:user,assistant'],
+                'history.*.text' => ['required', 'string', 'min:1', 'max:2000'],
+                'filters' => ['sometimes', 'array:'.implode(',', array_keys(SocialMediaFilters::definitions()))],
+            ])->validate();
+
+            $filterRequest = Request::create('/api/chat', 'GET', $validated['filters'] ?? []);
+            $filters = SocialMediaFilters::validate($filterRequest);
+            if ($filters instanceof JsonResponse) {
+                return $filters;
+            }
+
+            $response = $chat->respond(
+                $validated['message'],
+                $validated['history'] ?? [],
+                $filters,
+            );
+
+            return response()->json(['reply' => $response->text]);
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'message' => 'The chat service is temporarily unavailable. Please try again later.',
+            ], 503);
+        }
+    }
+}
