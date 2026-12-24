@@ -11,6 +11,7 @@ final class ChatProviderResolver
     {
         return match (config('chat.provider')) {
             'fake' => app(FakeChatProvider::class),
+            'openai' => app(OpenAiChatProvider::class),
             default => throw new LogicException('The configured chat provider is unavailable.'),
         };
     }

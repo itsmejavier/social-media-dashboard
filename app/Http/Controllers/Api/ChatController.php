@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Chat\ChatProviderException;
 use App\Http\Controllers\Controller;
 use App\Services\ChatService;
 use App\Support\SocialMediaFilters;
@@ -38,6 +39,8 @@ final class ChatController extends Controller
             );
 
             return response()->json(['reply' => $response->text]);
+        } catch (ChatProviderException $exception) {
+            return response()->json(['message' => $exception->safeMessage], $exception->httpStatus);
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {

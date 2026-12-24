@@ -82,6 +82,60 @@ class ChatContextService
             })->all();
         }
 
+        $comparisonStats = [
+            'sleep_duration' => 'sleep_duration_hours',
+            'stress' => 'perceived_stress_score',
+            'gpa' => 'academic_performance_gpa',
+            'mental_health' => 'mental_health_index',
+        ];
+        $comparisons = [];
+        foreach ([
+            'by_daily_usage_category' => 'daily_usage_category',
+            'by_late_night_usage' => 'late_night_usage',
+        ] as $comparisonName => $groupColumn) {
+            $select = ['count(*) AS records'];
+            foreach ($comparisonStats as $metric => $column) {
+                $select[] = "avg({$column}) AS {$metric}_mean";
+                $select[] = "count({$column}) AS {$metric}_n";
+            }
+
+            $rows = (clone $filtered)
+                ->whereNotNull($groupColumn)
+                ->select($groupColumn)
+                ->selectRaw(implode(",\n", $select))
+                ->groupBy($groupColumn)
+                ->orderBy($groupColumn)
+                ->get();
+
+            $comparisons[$comparisonName] = $rows->map(function ($row) use ($groupColumn, $comparisonName, $comparisonStats): array {
+                $groupSize = (int) $row->records;
+                $rawValue = $row->{$groupColumn};
+                $value = $comparisonName === 'by_late_night_usage'
+                    ? (filter_var($rawValue, FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false')
+                    : (string) $rawValue;
+                $metrics = [];
+
+                foreach ($comparisonStats as $metric => $column) {
+                    $valid = (int) $row->{$metric.'_n'};
+                    $metrics[$metric] = [
+                        'mean' => $row->{$metric.'_mean'} === null ? null : (float) $row->{$metric.'_mean'},
+                        'n_valid' => $valid,
+                        'n_missing' => $groupSize - $valid,
+                    ];
+                }
+
+                return [
+                    'value' => $value,
+                    'label' => $comparisonName === 'by_late_night_usage'
+                        ? ($value === 'true' ? 'Yes' : 'No')
+                        : $value,
+                    'n' => $groupSize,
+                    'small_sample' => $groupSize < 30,
+                    'metrics' => $metrics,
+                ];
+            })->all();
+        }
+
         return [
             'record_count' => $records,
             'applied_filters' => $filters,
@@ -100,6 +154,7 @@ class ChatContextService
                 ],
             ],
             'breakdowns' => $breakdowns,
+            'comparisons' => $comparisons,
         ];
     }
 }
