@@ -11,10 +11,15 @@ const recordCount = document.getElementById('record-count');
 const kpiGrid = document.getElementById('kpi-grid');
 const chartsRoot = document.getElementById('charts-root');
 const dashboardLayout = document.getElementById('dashboard-layout');
+const dashboardMain = document.querySelector('.dashboard-main');
 const dashboardSidebar = document.getElementById('dashboard-sidebar');
 const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarClose = document.getElementById('sidebar-close');
 const sidebarBackdrop = document.getElementById('sidebar-backdrop');
 const mobileSidebarMedia = window.matchMedia('(max-width: 760px)');
+const reducedMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
+const SIDEBAR_TRANSITION_MS = 230;
+const REDRAW_STAGGER_MS = 110;
 
 const filterDefinitions = new Map();
 const chartStates = [];
@@ -26,6 +31,13 @@ let vegaEmbedPromise = null;
 let layoutVersion = 0;
 let resizeTimer = null;
 let sidebarCollapsed = false;
+let sidebarAnimationTimer = null;
+let mobileSidebarCloseTimer = null;
+let sidebarAnimationActive = false;
+let sidebarFlipAnimations = [];
+const responsiveRedrawQueue = [];
+let responsiveRedrawVersion = 0;
+let responsiveRedrawPromise = null;
 
 const element = (tag, className = '', text = undefined) => {
     const node = document.createElement(tag);
@@ -80,45 +92,152 @@ function syncSidebarState() {
 
     if (mobile) {
         dashboardSidebar.inert = !isOpen;
-        sidebarBackdrop.hidden = !isOpen;
+        if (isOpen) {
+            window.clearTimeout(mobileSidebarCloseTimer);
+            dashboardLayout.classList.remove('is-sidebar-closing');
+            sidebarBackdrop.hidden = false;
+            window.requestAnimationFrame(() => {
+                if (dashboardLayout.classList.contains('is-sidebar-open')) {
+                    sidebarBackdrop.classList.add('is-visible');
+                }
+            });
+        } else {
+            sidebarBackdrop.classList.remove('is-visible');
+        }
         document.body.classList.toggle('navigation-open', isOpen);
         sidebarToggle.setAttribute('aria-expanded', String(isOpen));
-        sidebarToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
-        sidebarToggle.querySelector('.sidebar-toggle-copy').textContent = isOpen ? 'Close' : 'Menu';
+        const label = isOpen ? 'Hide sidebar' : 'Show sidebar';
+        sidebarToggle.setAttribute('aria-label', label);
+        sidebarToggle.title = label;
         return;
     }
 
     dashboardLayout.classList.remove('is-sidebar-open');
+    dashboardLayout.classList.remove('is-sidebar-closing');
     dashboardLayout.classList.toggle('is-sidebar-collapsed', sidebarCollapsed);
     dashboardSidebar.inert = false;
+    window.clearTimeout(mobileSidebarCloseTimer);
+    sidebarBackdrop.classList.remove('is-visible');
     sidebarBackdrop.hidden = true;
     document.body.classList.remove('navigation-open');
     sidebarToggle.setAttribute('aria-expanded', String(!sidebarCollapsed));
-    sidebarToggle.setAttribute('aria-label', sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation');
-    sidebarToggle.querySelector('.sidebar-toggle-copy').textContent = sidebarCollapsed ? 'Expand' : 'Menu';
+    const label = sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar';
+    sidebarToggle.setAttribute('aria-label', label);
+    sidebarToggle.title = label;
 }
 
 function closeMobileSidebar(returnFocus = false) {
     dashboardLayout.classList.remove('is-sidebar-open');
+    dashboardLayout.classList.add('is-sidebar-closing');
+    sidebarBackdrop.classList.remove('is-visible');
     syncSidebarState();
+    window.clearTimeout(mobileSidebarCloseTimer);
+    mobileSidebarCloseTimer = window.setTimeout(() => {
+        if (!dashboardLayout.classList.contains('is-sidebar-open')) {
+            dashboardLayout.classList.remove('is-sidebar-closing');
+            sidebarBackdrop.hidden = true;
+        }
+    }, reducedMotionMedia.matches ? 0 : SIDEBAR_TRANSITION_MS);
     if (returnFocus) sidebarToggle.focus();
+}
+
+function cancelResponsiveRedrawQueue() {
+    responsiveRedrawVersion += 1;
+    responsiveRedrawQueue.length = 0;
+}
+
+function beginDesktopSidebarTransition() {
+    window.clearTimeout(sidebarAnimationTimer);
+    window.clearTimeout(resizeTimer);
+    cancelResponsiveRedrawQueue();
+    sidebarFlipAnimations.forEach((animation) => animation.cancel());
+    sidebarFlipAnimations = [];
+    sidebarAnimationActive = true;
+    dashboardLayout.classList.add('is-sidebar-animating');
+}
+
+function finishDesktopSidebarTransition() {
+    sidebarAnimationActive = false;
+    dashboardLayout.classList.remove('is-sidebar-animating');
+    sidebarFlipAnimations.forEach((animation) => animation.cancel());
+    sidebarFlipAnimations = [];
+    scheduleResponsiveRedraw(0);
+}
+
+function animateDesktopFlip(element, beforeRect, afterRect) {
+    if (!beforeRect || afterRect.width <= 0) return;
+
+    const translateX = beforeRect.left - afterRect.left;
+    const translateY = beforeRect.top - afterRect.top;
+    const scaleX = beforeRect.width / afterRect.width;
+    const animation = element.animate([
+        { transform: `translate(${translateX}px, ${translateY}px) scaleX(${scaleX})` },
+        { transform: 'none' },
+    ], {
+        duration: SIDEBAR_TRANSITION_MS,
+        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+        fill: 'both',
+    });
+    sidebarFlipAnimations.push(animation);
+}
+
+function animateDesktopSidebarLabels() {
+    const hiding = sidebarCollapsed;
+    for (const label of dashboardSidebar.querySelectorAll('.sidebar-brand-copy, .sidebar-link-copy, .coming-soon')) {
+        const animation = label.animate([
+            {
+                opacity: hiding ? 1 : 0,
+                transform: hiding ? 'translateX(0)' : 'translateX(-6px)',
+            },
+            {
+                opacity: hiding ? 0 : 1,
+                transform: hiding ? 'translateX(-6px)' : 'translateX(0)',
+            },
+        ], {
+            duration: SIDEBAR_TRANSITION_MS,
+            easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+            fill: 'both',
+        });
+        sidebarFlipAnimations.push(animation);
+    }
 }
 
 sidebarToggle.addEventListener('click', () => {
     if (mobileSidebarMedia.matches) {
         const isOpen = !dashboardLayout.classList.contains('is-sidebar-open');
-        dashboardLayout.classList.toggle('is-sidebar-open', isOpen);
-        syncSidebarState();
-        if (isOpen) dashboardSidebar.querySelector('.sidebar-link.is-active').focus();
-        else sidebarToggle.focus();
+        if (isOpen) {
+            dashboardLayout.classList.remove('is-sidebar-closing');
+            dashboardLayout.classList.add('is-sidebar-open');
+            syncSidebarState();
+            dashboardSidebar.querySelector('.sidebar-link.is-active').focus();
+        } else {
+            closeMobileSidebar(true);
+        }
         return;
     }
 
+    const beforeRects = reducedMotionMedia.matches
+        ? null
+        : {
+            sidebar: dashboardSidebar.getBoundingClientRect(),
+            main: dashboardMain.getBoundingClientRect(),
+        };
+    beginDesktopSidebarTransition();
     sidebarCollapsed = !sidebarCollapsed;
     syncSidebarState();
     handleViewportResize();
+    if (beforeRects) {
+        animateDesktopFlip(dashboardSidebar, beforeRects.sidebar, dashboardSidebar.getBoundingClientRect());
+        animateDesktopFlip(dashboardMain, beforeRects.main, dashboardMain.getBoundingClientRect());
+        animateDesktopSidebarLabels();
+    }
+    sidebarAnimationTimer = window.setTimeout(
+        finishDesktopSidebarTransition,
+        reducedMotionMedia.matches ? 0 : SIDEBAR_TRANSITION_MS + 30,
+    );
 });
 
+sidebarClose.addEventListener('click', () => closeMobileSidebar(true));
 sidebarBackdrop.addEventListener('click', () => closeMobileSidebar(true));
 document.addEventListener('keydown', (event) => {
     const isMobileOpen = mobileSidebarMedia.matches
@@ -744,6 +863,7 @@ function disposeChart(state) {
 function invalidateCharts() {
     generation += 1;
     clearTimeout(resizeTimer);
+    cancelResponsiveRedrawQueue();
     for (const controller of activeControllers) controller.abort();
     activeControllers.clear();
 
@@ -754,6 +874,7 @@ function invalidateCharts() {
         state.pending = false;
         state.pendingId = null;
         state.needsLayout = false;
+        state.card.classList.remove('is-layout-stale');
         state.title.textContent = titleForChart(state.chart);
         state.subtitle.textContent = '';
         setChartStatus(state, 'Loading chart…', 'loading');
@@ -802,6 +923,11 @@ async function loadChart(state, token) {
 
 async function renderChart(state, payload, token) {
     if (state.pending || token !== generation) return;
+    if (sidebarAnimationActive) {
+        state.needsLayout = true;
+        state.card.classList.add('is-layout-stale');
+        return;
+    }
     const renderId = Symbol('chart-render');
     state.pending = true;
     state.pendingId = renderId;
@@ -866,6 +992,7 @@ async function renderChart(state, payload, token) {
         state.embed = acceptedEmbed;
         state.loaded = true;
         state.needsLayout = false;
+        state.card.classList.remove('is-layout-stale');
         setChartStatus(state, '');
     } catch (error) {
         if (token !== generation || error.name === 'AbortError') return;
@@ -876,6 +1003,8 @@ async function renderChart(state, payload, token) {
         }
         setChartStatus(state, `Could not render chart: ${error.message}`, 'error');
         state.loaded = true;
+        state.needsLayout = false;
+        state.card.classList.remove('is-layout-stale');
     } finally {
         if (state.pendingId === renderId) {
             state.pending = false;
@@ -885,26 +1014,74 @@ async function renderChart(state, payload, token) {
     }
 }
 
-function scheduleResponsiveRedraw() {
+function isCardVisible(card) {
+    const bounds = card.getBoundingClientRect();
+    return bounds.top < window.innerHeight && bounds.bottom > 0;
+}
+
+function enqueueResponsiveRedraw(state, token = generation) {
+    if (!state.needsLayout || !state.payload || state.pending || Number(state.payload.meta.n_total) === 0) return;
+    if (!responsiveRedrawQueue.some((item) => item.state === state && item.token === token)) {
+        responsiveRedrawQueue.push({ state, token });
+    }
+    drainResponsiveRedrawQueue();
+}
+
+function drainResponsiveRedrawQueue() {
+    if (responsiveRedrawPromise || sidebarAnimationActive) return;
+    const queueVersion = responsiveRedrawVersion;
+
+    responsiveRedrawPromise = (async () => {
+        while (responsiveRedrawQueue.length > 0
+            && queueVersion === responsiveRedrawVersion
+            && !sidebarAnimationActive) {
+            const { state, token } = responsiveRedrawQueue.shift();
+            if (token !== generation || !state.needsLayout || !state.payload || state.pending
+                || Number(state.payload.meta.n_total) === 0) continue;
+
+            disposeChart(state);
+            state.loaded = false;
+            await renderChart(state, state.payload, token);
+
+            if (queueVersion !== responsiveRedrawVersion || token !== generation) break;
+            if (responsiveRedrawQueue.length > 0) {
+                await new Promise((resolve) => window.setTimeout(resolve, REDRAW_STAGGER_MS));
+            }
+        }
+    })().finally(() => {
+        responsiveRedrawPromise = null;
+        if (responsiveRedrawQueue.length > 0 && !sidebarAnimationActive) drainResponsiveRedrawQueue();
+    });
+}
+
+function scheduleResponsiveRedraw(delay = 180) {
+    if (sidebarAnimationActive) return;
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
+        if (sidebarAnimationActive) return;
         const token = generation;
         for (const state of chartStates) {
             if (!state.needsLayout || !state.payload || state.pending || Number(state.payload.meta.n_total) === 0) continue;
-            disposeChart(state);
-            state.loaded = false;
-            state.needsLayout = false;
-            void renderChart(state, state.payload, token);
+            if (isCardVisible(state.card)) {
+                enqueueResponsiveRedraw(state, token);
+            } else if (chartObserver) {
+                chartObserver.unobserve(state.card);
+                chartObserver.observe(state.card);
+            }
         }
-    }, 180);
+    }, delay);
 }
 
 function handleViewportResize() {
     layoutVersion += 1;
+    if (!sidebarAnimationActive) cancelResponsiveRedrawQueue();
     for (const state of chartStates) {
-        if (state.embed || (state.pending && state.payload)) state.needsLayout = true;
+        if (state.embed || (state.pending && state.payload)) {
+            state.needsLayout = true;
+            state.card.classList.add('is-layout-stale');
+        }
     }
-    scheduleResponsiveRedraw();
+    if (!sidebarAnimationActive) scheduleResponsiveRedraw();
 }
 
 window.addEventListener('resize', handleViewportResize, { passive: true });
@@ -930,7 +1107,12 @@ const chartObserver = 'IntersectionObserver' in window
             if (entry.isIntersecting) {
                 if (!filtersReady) continue;
                 const state = chartStates.find((item) => item.card === entry.target);
-                if (state) loadChart(state, generation);
+                if (!state) continue;
+                if (state.needsLayout && state.payload) {
+                    enqueueResponsiveRedraw(state, generation);
+                } else {
+                    loadChart(state, generation);
+                }
             }
         }
     }, { rootMargin: '800px 0px' })

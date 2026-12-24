@@ -40,6 +40,7 @@
     --sidebar-width: 252px;
     --sidebar-compact-width: 76px;
     --content-max-width: 1500px;
+    --topbar-height: 68px;
 }
 
 *,
@@ -159,9 +160,9 @@ a.sidebar-link:hover {
     justify-content: center;
 }
 
-.dashboard-layout.is-sidebar-collapsed .sidebar-brand-copy,
-.dashboard-layout.is-sidebar-collapsed .sidebar-link-copy,
-.dashboard-layout.is-sidebar-collapsed .coming-soon {
+.dashboard-layout.is-sidebar-collapsed:not(.is-sidebar-animating) .sidebar-brand-copy,
+.dashboard-layout.is-sidebar-collapsed:not(.is-sidebar-animating) .sidebar-link-copy,
+.dashboard-layout.is-sidebar-collapsed:not(.is-sidebar-animating) .coming-soon {
     display: none;
 }
 
@@ -199,28 +200,46 @@ a.sidebar-link:hover {
 
 .sidebar-backdrop {
     display: none;
+    opacity: 0;
+    transition: opacity 230ms ease;
+}
+
+.sidebar-backdrop.is-visible {
+    opacity: 1;
 }
 
 .dashboard-main {
     min-width: 0;
+    transform-origin: left top;
+}
+
+.dashboard-sidebar {
+    transform-origin: left top;
 }
 
 .dashboard-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    min-height: 68px;
+    min-height: var(--topbar-height);
     padding: var(--space-3) clamp(var(--space-4), 3vw, var(--space-8));
     border-bottom: 1px solid var(--color-border);
     background: var(--color-surface);
+    box-shadow: 0 2px 5px rgb(24 43 61 / 5%);
 }
 
 .sidebar-toggle {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
     min-height: 40px;
-    padding: 0 var(--space-3);
+    height: 44px;
+    padding: 0;
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
@@ -231,22 +250,54 @@ a.sidebar-link:hover {
     font-weight: 650;
 }
 
-.sidebar-toggle:hover {
+.sidebar-toggle-chevron,
+.sidebar-toggle-hamburger,
+.sidebar-close svg {
+    display: block;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.sidebar-toggle-chevron {
+    transition: transform 180ms ease;
+}
+
+.sidebar-toggle[aria-expanded="false"] .sidebar-toggle-chevron {
+    transform: rotate(180deg);
+}
+
+.sidebar-toggle-hamburger,
+.sidebar-close {
+    display: none;
+}
+
+.sidebar-close {
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-heading);
+    cursor: pointer;
+}
+
+.sidebar-close:hover {
     border-color: var(--color-accent);
     background: var(--color-surface-muted);
 }
 
-.menu-icon {
-    display: grid;
-    gap: 3px;
-    width: 17px;
-}
-
-.menu-icon span {
-    display: block;
-    height: 2px;
-    border-radius: var(--radius-pill);
-    background: currentColor;
+.sidebar-toggle:hover {
+    border-color: var(--color-accent);
+    background: var(--color-surface-muted);
 }
 
 .topbar-label {
@@ -461,6 +512,7 @@ a.sidebar-link:hover {
 .kpi-section,
 .chart-section {
     margin-top: var(--space-8);
+    scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
 }
 
 .section-heading {
@@ -580,6 +632,14 @@ a.sidebar-link:hover {
     overflow: visible;
 }
 
+.chart-card.is-layout-stale {
+    overflow: hidden;
+}
+
+.chart-card.is-layout-stale .chart-scroll {
+    overflow: hidden;
+}
+
 .chart-card-header {
     min-width: 0;
     padding: var(--space-4) var(--space-5) 0;
@@ -668,6 +728,7 @@ a.sidebar-link:hover {
 }
 
 .sidebar-toggle:focus-visible,
+.sidebar-close:focus-visible,
 .sidebar-link:focus-visible,
 .controls-panel summary:focus-visible,
 .button:focus-visible,
@@ -689,9 +750,14 @@ a.sidebar-link:hover {
 }
 
 @media (max-width: 760px) {
+    :root {
+        --topbar-height: 60px;
+    }
+
     .dashboard-layout,
     .dashboard-layout.is-sidebar-collapsed {
         display: block;
+        transition: none;
     }
 
     .dashboard-sidebar {
@@ -705,8 +771,22 @@ a.sidebar-link:hover {
         padding: var(--space-5);
         box-shadow: 16px 0 32px rgb(24 43 61 / 16%);
         transform: translateX(-105%);
-        transition: transform 180ms ease;
+        transition: transform 230ms cubic-bezier(0.2, 0.7, 0.2, 1);
         visibility: hidden;
+    }
+
+    .sidebar-close {
+        display: inline-flex;
+        align-self: flex-end;
+        margin-bottom: calc(-1 * var(--space-8));
+    }
+
+    .sidebar-toggle-chevron {
+        display: none;
+    }
+
+    .sidebar-toggle-hamburger {
+        display: block;
     }
 
     .dashboard-layout.is-sidebar-collapsed .dashboard-sidebar {
@@ -729,9 +809,20 @@ a.sidebar-link:hover {
         visibility: visible;
     }
 
+    .dashboard-layout.is-sidebar-closing .dashboard-sidebar {
+        transform: translateX(-105%);
+        visibility: visible;
+    }
+
     .dashboard-layout.is-sidebar-open .sidebar-brand-copy,
     .dashboard-layout.is-sidebar-open .sidebar-link-copy,
     .dashboard-layout.is-sidebar-open .coming-soon {
+        display: inline;
+    }
+
+    .dashboard-layout.is-sidebar-closing .sidebar-brand-copy,
+    .dashboard-layout.is-sidebar-closing .sidebar-link-copy,
+    .dashboard-layout.is-sidebar-closing .coming-soon {
         display: inline;
     }
 
@@ -746,15 +837,17 @@ a.sidebar-link:hover {
         border: 0;
         background: rgb(20 35 49 / 42%);
         cursor: pointer;
+        opacity: 0;
+        transition: opacity 230ms ease;
+    }
+
+    .sidebar-backdrop.is-visible:not([hidden]) {
+        opacity: 1;
     }
 
     .dashboard-topbar {
-        min-height: 60px;
+        min-height: var(--topbar-height);
         padding: var(--space-2) var(--space-3);
-    }
-
-    .sidebar-toggle-copy {
-        display: inline;
     }
 
     .dashboard-shell {
@@ -811,8 +904,7 @@ a.sidebar-link:hover {
     *::before,
     *::after {
         scroll-behavior: auto !important;
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
+        animation: none !important;
+        transition: none !important;
     }
 }

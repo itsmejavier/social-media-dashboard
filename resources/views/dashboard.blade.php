@@ -10,6 +10,11 @@
 <body class="dashboard-body">
     <div class="dashboard-layout" id="dashboard-layout">
         <aside class="dashboard-sidebar" id="dashboard-sidebar" aria-label="Primary navigation">
+            <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close navigation" title="Close navigation">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="m6 6 12 12M18 6 6 18"></path>
+                </svg>
+            </button>
             <a class="sidebar-brand" href="/dashboard" aria-label="Impact of Social Media on Life dashboard">
                 <span class="sidebar-brand-mark" aria-hidden="true">SM</span>
                 <span class="sidebar-brand-copy">Social Impact</span>
@@ -38,10 +43,15 @@
                     type="button"
                     aria-controls="dashboard-sidebar"
                     aria-expanded="true"
-                    aria-label="Collapse navigation"
+                    aria-label="Hide sidebar"
+                    title="Hide sidebar"
                 >
-                    <span class="menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
-                    <span class="sidebar-toggle-copy">Menu</span>
+                    <svg class="sidebar-toggle-chevron" viewBox="0 0 28 24" aria-hidden="true" focusable="false">
+                        <path d="m14 5-7 7 7 7M21 5l-7 7 7 7"></path>
+                    </svg>
+                    <svg class="sidebar-toggle-hamburger" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
                 </button>
                 <p class="topbar-label">Social Media Impact Dashboard</p>
             </header>
