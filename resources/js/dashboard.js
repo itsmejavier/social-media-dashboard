@@ -10,6 +10,11 @@ const dashboardStatus = document.getElementById('dashboard-status');
 const recordCount = document.getElementById('record-count');
 const kpiGrid = document.getElementById('kpi-grid');
 const chartsRoot = document.getElementById('charts-root');
+const dashboardLayout = document.getElementById('dashboard-layout');
+const dashboardSidebar = document.getElementById('dashboard-sidebar');
+const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+const mobileSidebarMedia = window.matchMedia('(max-width: 760px)');
 
 const filterDefinitions = new Map();
 const chartStates = [];
@@ -20,6 +25,7 @@ let filtersReady = false;
 let vegaEmbedPromise = null;
 let layoutVersion = 0;
 let resizeTimer = null;
+let sidebarCollapsed = false;
 
 const element = (tag, className = '', text = undefined) => {
     const node = document.createElement(tag);
@@ -29,24 +35,135 @@ const element = (tag, className = '', text = undefined) => {
 };
 
 const humanize = (name) => name.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-const integerFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+const chartTitles = new Map([
+    ['usage_hist', 'Daily Usage Hours Distribution'],
+    ['daily_usage_gpa_relation', 'Daily Usage and Academic Performance'],
+    ['daily_usage_sleep_duration_relation', 'Daily Usage and Sleep Duration'],
+    ['daily_usage_mental_health_relation', 'Daily Usage and Mental Health Index'],
+    ['impact_by_usage', 'Overall Impact by Daily Usage Category'],
+    ['outcome_distributions_by_usage', 'Outcome Distributions by Daily Usage Category'],
+    ['late_night_impact', 'Overall Impact Compared by Late-Night Usage'],
+    ['late_night_numeric_outcomes', 'Outcomes Compared by Late-Night Usage'],
+    ['platform_impact', 'Overall Impact by Primary Platform'],
+    ['academic_and_platform_comp', 'Academic Level by Primary Platform'],
+    ['stress_by_comparison', 'Perceived Stress by Social Comparison Frequency'],
+    ['daily_usage_sleep_quality_relation', 'Daily Usage and Sleep Quality'],
+    ['weekend_hist', 'Weekend Extra Hours Distribution'],
+    ['daily_usage_to_gender_and_device', 'Mean Daily Usage by Gender and Device'],
+    ['corr_chart', 'Correlation Matrix'],
+]);
+const titleForChart = (chart) => chartTitles.get(chart.name) ?? humanize(chart.name);
+const integerFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
 function numberFormat(value, digits = 2) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
 
-    return new Intl.NumberFormat('id-ID', {
+    return new Intl.NumberFormat('en-US', {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
     }).format(Number(value));
 }
 
+function setChartStatus(state, message, kind = '') {
+    state.status.className = `chart-status${kind ? ` is-${kind}` : ''}`;
+    state.status.textContent = message;
+}
+
+function updateActiveFilterCount() {
+    const active = [...filterGroups.querySelectorAll('input:checked')].length;
+    filterCountLabel.textContent = `${active} active`;
+}
+
+function syncSidebarState() {
+    const mobile = mobileSidebarMedia.matches;
+    const isOpen = dashboardLayout.classList.contains('is-sidebar-open');
+
+    if (mobile) {
+        dashboardSidebar.inert = !isOpen;
+        sidebarBackdrop.hidden = !isOpen;
+        document.body.classList.toggle('navigation-open', isOpen);
+        sidebarToggle.setAttribute('aria-expanded', String(isOpen));
+        sidebarToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+        sidebarToggle.querySelector('.sidebar-toggle-copy').textContent = isOpen ? 'Close' : 'Menu';
+        return;
+    }
+
+    dashboardLayout.classList.remove('is-sidebar-open');
+    dashboardLayout.classList.toggle('is-sidebar-collapsed', sidebarCollapsed);
+    dashboardSidebar.inert = false;
+    sidebarBackdrop.hidden = true;
+    document.body.classList.remove('navigation-open');
+    sidebarToggle.setAttribute('aria-expanded', String(!sidebarCollapsed));
+    sidebarToggle.setAttribute('aria-label', sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation');
+    sidebarToggle.querySelector('.sidebar-toggle-copy').textContent = sidebarCollapsed ? 'Expand' : 'Menu';
+}
+
+function closeMobileSidebar(returnFocus = false) {
+    dashboardLayout.classList.remove('is-sidebar-open');
+    syncSidebarState();
+    if (returnFocus) sidebarToggle.focus();
+}
+
+sidebarToggle.addEventListener('click', () => {
+    if (mobileSidebarMedia.matches) {
+        const isOpen = !dashboardLayout.classList.contains('is-sidebar-open');
+        dashboardLayout.classList.toggle('is-sidebar-open', isOpen);
+        syncSidebarState();
+        if (isOpen) dashboardSidebar.querySelector('.sidebar-link.is-active').focus();
+        else sidebarToggle.focus();
+        return;
+    }
+
+    sidebarCollapsed = !sidebarCollapsed;
+    syncSidebarState();
+    handleViewportResize();
+});
+
+sidebarBackdrop.addEventListener('click', () => closeMobileSidebar(true));
+document.addEventListener('keydown', (event) => {
+    const isMobileOpen = mobileSidebarMedia.matches
+        && dashboardLayout.classList.contains('is-sidebar-open');
+    if (event.key === 'Escape' && isMobileOpen) {
+        closeMobileSidebar(true);
+        return;
+    }
+
+    if (event.key === 'Tab' && isMobileOpen) {
+        const focusable = [...dashboardSidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+            .filter((item) => !item.hidden && item.getAttribute('aria-hidden') !== 'true');
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+        }
+    }
+});
+
+if (typeof mobileSidebarMedia.addEventListener === 'function') {
+    mobileSidebarMedia.addEventListener('change', () => {
+        syncSidebarState();
+        handleViewportResize();
+    });
+} else {
+    mobileSidebarMedia.addListener(() => {
+        syncSidebarState();
+        handleViewportResize();
+    });
+}
+
+syncSidebarState();
+
 function buildKpiCards() {
     const definitions = [
         ['Records', 'records', ''],
-        ['Daily Usage Hours', 'daily-usage', ''],
+        ['Daily Usage', 'daily-usage', ''],
         ['Sleep Duration', 'sleep-duration', ''],
         ['Mental Health Index', 'mental-health', ''],
-        ['Perceived Stress', 'stress', ''],
+        ['Perceived Stress Score', 'stress', ''],
         ['Academic Performance (GPA)', 'gpa', ''],
         ['Overall Impact', 'impact', 'impact-card'],
     ];
@@ -93,10 +210,10 @@ function buildChartCards() {
 
         const card = element('article', 'chart-card');
         const header = element('header', 'chart-card-header');
-        const title = element('h3', '', humanize(chart.name));
+        const title = element('h3', '', titleForChart(chart));
         const subtitle = element('p', 'chart-subtitle');
         header.append(title, subtitle);
-        const status = element('p', 'chart-status', 'Menunggu area chart…');
+        const status = element('p', 'chart-status', 'Waiting to load chart…');
         const scroll = element('div', 'chart-scroll');
         const mount = element('div', 'chart-mount');
         scroll.append(mount);
@@ -126,6 +243,7 @@ function buildFilterControls(definitions) {
 
     for (const definition of definitions) {
         const fieldset = element('fieldset', 'filter-group');
+        if (definition.name === 'platform') fieldset.classList.add('filter-group-platform');
         fieldset.append(element('legend', '', definition.label));
         const options = element('div', 'filter-options');
 
@@ -137,7 +255,10 @@ function buildFilterControls(definitions) {
             checkbox.name = definition.name;
             checkbox.value = option.value;
             checkbox.addEventListener('change', scheduleFilterRefresh);
-            label.append(checkbox, document.createTextNode(option.label));
+            const optionLabel = definition.name === 'late_night_usage'
+                ? (option.value === 'true' ? 'Yes' : 'No')
+                : option.label;
+            label.append(checkbox, document.createTextNode(optionLabel));
             options.append(label);
         });
 
@@ -146,7 +267,7 @@ function buildFilterControls(definitions) {
         filterDefinitions.set(definition.name, fieldset);
     }
 
-    filterCountLabel.textContent = `(${definitions.length} pilihan)`;
+    updateActiveFilterCount();
     resetButton.disabled = false;
 }
 
@@ -191,13 +312,13 @@ function updateKpis(payload) {
     const kpi = payload.kpi;
     const records = Number(kpi.records ?? 0);
     const total = Number(kpi.total_records ?? 0);
-    recordCount.textContent = `${integerFormat.format(records)} dari ${integerFormat.format(total)} record`;
+    recordCount.textContent = `${integerFormat.format(records)} of ${integerFormat.format(total)} records`;
 
     document.getElementById('kpi-records-value').textContent = integerFormat.format(records);
-    document.getElementById('kpi-records-detail').textContent = `dari ${integerFormat.format(total)} total record`;
+    document.getElementById('kpi-records-detail').textContent = `of ${integerFormat.format(total)} total records`;
 
-    document.getElementById('kpi-daily-usage-value').textContent = `${numberFormat(kpi.daily_usage.mean)} jam`;
-    document.getElementById('kpi-daily-usage-detail').textContent = `Median ${numberFormat(kpi.daily_usage.median)} jam · valid n ${integerFormat.format(kpi.daily_usage.n_valid)}`;
+    document.getElementById('kpi-daily-usage-value').textContent = `${numberFormat(kpi.daily_usage.mean)} hours`;
+    document.getElementById('kpi-daily-usage-detail').textContent = `Median ${numberFormat(kpi.daily_usage.median)} hours · valid n ${integerFormat.format(kpi.daily_usage.n_valid)}`;
 
     const metricCards = [
         ['sleep-duration', kpi.sleep_duration],
@@ -206,7 +327,7 @@ function updateKpis(payload) {
         ['gpa', kpi.gpa],
     ];
     for (const [id, metric] of metricCards) {
-        const unit = id === 'sleep-duration' ? ' jam' : '';
+        const unit = id === 'sleep-duration' ? ' hours' : '';
         document.getElementById(`kpi-${id}-value`).textContent = `${numberFormat(metric.mean)}${unit}`;
         document.getElementById(`kpi-${id}-detail`).textContent = `valid n ${integerFormat.format(metric.n_valid)} · missing ${integerFormat.format(metric.n_missing)}`;
     }
@@ -219,19 +340,19 @@ function updateKpis(payload) {
 
 async function loadKpis(token) {
     const controller = beginRequest();
-    recordCount.textContent = 'Memuat jumlah record…';
+    recordCount.textContent = 'Loading record count…';
 
     try {
         const payload = await fetchJson(makeApiUrl('/api/social-media/kpi'), controller);
         if (token !== generation) return;
         updateKpis(payload);
         dashboardStatus.textContent = Number(payload.kpi.records) === 0
-            ? 'Tidak ada data untuk kombinasi filter ini.'
-            : `${integerFormat.format(payload.kpi.records)} record sesuai filter.`;
+            ? 'No records match the selected filters.'
+            : `${integerFormat.format(payload.kpi.records)} records match the selected filters.`;
     } catch (error) {
         if (token !== generation || error.name === 'AbortError') return;
-        recordCount.textContent = 'Jumlah record gagal dimuat';
-        dashboardStatus.textContent = `Gagal memuat KPI: ${error.message}`;
+        recordCount.textContent = 'Record count unavailable';
+        dashboardStatus.textContent = `Could not load KPI data: ${error.message}`;
     } finally {
         activeControllers.delete(controller);
     }
@@ -241,7 +362,7 @@ function specFor(chart, payload) {
     const specPath = chart.spec_files.full;
     const moduleKey = `../social-media/${specPath}`;
     const module = specModules[moduleKey];
-    if (!module) throw new Error(`Spec tidak ditemukan (${specPath})`);
+    if (!module) throw new Error(`Spec not found (${specPath})`);
 
     const spec = JSON.parse(JSON.stringify(module.default ?? module));
     spec.datasets = { ...(spec.datasets ?? {}) };
@@ -252,7 +373,7 @@ function specFor(chart, payload) {
         } else if (source.startsWith('meta.datasets.')) {
             const metaName = source.slice('meta.datasets.'.length);
             const dataset = payload.meta.datasets?.[metaName];
-            if (!Array.isArray(dataset)) throw new Error(`Meta tidak menyediakan dataset ${metaName}`);
+            if (!Array.isArray(dataset)) throw new Error(`Chart metadata does not provide dataset ${metaName}`);
             spec.datasets[datasetName] = dataset;
         }
     }
@@ -283,6 +404,14 @@ function expressionForLabels(labels) {
     ).join('');
 
     return `${cases}datum.label`;
+}
+
+function expressionForHeaderLabels(labels) {
+    const cases = Object.entries(labels).map(([full, short]) =>
+        `(datum.label) === ${JSON.stringify(full)} ? ${JSON.stringify(short)} : `
+    ).join('');
+
+    return `${cases}(datum.label)`;
 }
 
 function labelMapForField(field, payload) {
@@ -319,6 +448,13 @@ function configureEncoding(encoding, chartName, payload, narrow) {
     for (const channel of ['x', 'y']) {
         const definition = encoding[channel];
         if (!definition || definition.axis === null) continue;
+
+        if (channel === 'x'
+            && definition.aggregate === 'count'
+            && definition.field === 'Age'
+            && ['daily_usage_sleep_duration_relation', 'daily_usage_mental_health_relation'].includes(chartName)) {
+            definition.type = 'quantitative';
+        }
 
         const axis = definition.axis ?? {};
         definition.axis = axis;
@@ -373,7 +509,7 @@ function configureEncoding(encoding, chartName, payload, narrow) {
             axis.labelExpr = expressionForLabels(groupLabelMap);
         }
 
-        if (narrow && definition.field === 'Age' && definition.type === 'nominal') {
+        if (narrow && definition.field === 'Age' && definition.type === 'nominal' && definition.aggregate !== 'count') {
             const values = sampleAxisValues(payload, 'Age', 5);
             if (values.length > 0) axis.values = values;
         }
@@ -388,7 +524,7 @@ function configureEncoding(encoding, chartName, payload, narrow) {
         };
         encoding.row.header = {
             ...(encoding.row.header ?? {}),
-            labelExpr: expressionForLabels(abbreviations),
+            labelExpr: expressionForHeaderLabels(abbreviations),
             labelLimit: 100,
             labelFontSize: 9,
         };
@@ -618,10 +754,9 @@ function invalidateCharts() {
         state.pending = false;
         state.pendingId = null;
         state.needsLayout = false;
-        state.title.textContent = humanize(state.chart.name);
+        state.title.textContent = titleForChart(state.chart);
         state.subtitle.textContent = '';
-        state.status.classList.remove('error');
-        state.status.textContent = 'Menunggu data filter…';
+        setChartStatus(state, 'Loading chart…', 'loading');
     }
 
     return generation;
@@ -632,8 +767,7 @@ async function loadChart(state, token) {
     const requestId = Symbol('chart-request');
     state.pending = true;
     state.pendingId = requestId;
-    state.status.classList.remove('error');
-    state.status.textContent = 'Memuat chart…';
+    setChartStatus(state, 'Loading chart data…', 'loading');
     const controller = beginRequest();
 
     try {
@@ -641,11 +775,11 @@ async function loadChart(state, token) {
         if (token !== generation) return;
 
         state.payload = payload;
-        state.title.textContent = payload.meta.title ?? humanize(state.chart.name);
+        state.title.textContent = payload.meta.title ?? titleForChart(state.chart);
         state.subtitle.textContent = formatSubtitle(payload.meta.subtitle);
 
         if (Number(payload.meta.n_total) === 0) {
-            state.status.textContent = 'Tidak ada data';
+            setChartStatus(state, 'No data for the selected filters.', 'empty');
             state.loaded = true;
             return;
         }
@@ -655,8 +789,7 @@ async function loadChart(state, token) {
         await renderChart(state, payload, token);
     } catch (error) {
         if (token !== generation || error.name === 'AbortError') return;
-        state.status.classList.add('error');
-        state.status.textContent = `Gagal memuat chart: ${error.message}`;
+        setChartStatus(state, `Could not load chart data: ${error.message}`, 'error');
         state.loaded = true;
     } finally {
         if (state.pendingId === requestId) {
@@ -672,8 +805,7 @@ async function renderChart(state, payload, token) {
     const renderId = Symbol('chart-render');
     state.pending = true;
     state.pendingId = renderId;
-    state.status.classList.remove('error');
-    state.status.textContent = 'Memuat chart…';
+    setChartStatus(state, 'Rendering chart…', 'loading');
     const renderLayoutVersion = layoutVersion;
 
     try {
@@ -734,7 +866,7 @@ async function renderChart(state, payload, token) {
         state.embed = acceptedEmbed;
         state.loaded = true;
         state.needsLayout = false;
-        state.status.textContent = '';
+        setChartStatus(state, '');
     } catch (error) {
         if (token !== generation || error.name === 'AbortError') return;
         if (renderLayoutVersion !== layoutVersion) {
@@ -742,8 +874,7 @@ async function renderChart(state, payload, token) {
             scheduleResponsiveRedraw();
             return;
         }
-        state.status.classList.add('error');
-        state.status.textContent = `Gagal memuat chart: ${error.message}`;
+        setChartStatus(state, `Could not render chart: ${error.message}`, 'error');
         state.loaded = true;
     } finally {
         if (state.pendingId === renderId) {
@@ -807,8 +938,9 @@ const chartObserver = 'IntersectionObserver' in window
 
 function scheduleFilterRefresh() {
     const token = invalidateCharts();
+    updateActiveFilterCount();
     filterError.textContent = '';
-    dashboardStatus.textContent = 'Memuat hasil filter…';
+    dashboardStatus.textContent = 'Loading filtered results…';
     if (chartObserver) {
         for (const state of chartStates) {
             chartObserver.unobserve(state.card);
@@ -839,15 +971,15 @@ async function initialize() {
         const payload = await fetchJson('/api/social-media/filters', controller);
         activeControllers.delete(controller);
         if (!Array.isArray(payload.filters) || payload.filters.length !== 7) {
-            throw new Error('Endpoint filter tidak mengembalikan tujuh kelompok.');
+            throw new Error('The filter endpoint did not return seven groups.');
         }
         buildFilterControls(payload.filters);
         filtersReady = true;
         scheduleFilterRefresh();
     } catch (error) {
-        filterError.textContent = `Gagal memuat pilihan filter: ${error.message}`;
-        filterCountLabel.textContent = '(filter tidak tersedia)';
-        dashboardStatus.textContent = 'Dashboard tidak dapat dimulai sebelum pilihan filter berhasil dimuat.';
+        filterError.textContent = `Could not load filter options: ${error.message}`;
+        filterCountLabel.textContent = 'Unavailable';
+        dashboardStatus.textContent = 'The dashboard cannot start until filter options load.';
     }
 }
 
