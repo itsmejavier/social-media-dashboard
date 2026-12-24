@@ -3,9 +3,14 @@ import '../css/chatbot.css';
 import './dashboard-navigation.js';
 import {
     queryForFilters,
+    readChatContextFilters,
     readChatHistory,
+    readChatModelHistory,
     readDashboardFilters,
+    sameFilters,
+    writeChatContextFilters,
     writeChatHistory,
+    writeChatModelHistory,
 } from './chat-session.js';
 
 const conversation = document.getElementById('chat-conversation');
@@ -25,6 +30,7 @@ const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }
 let activeFilters = readDashboardFilters();
 let filterDefinitions = [];
 let savedConversation = readChatHistory();
+let modelHistory = readChatModelHistory();
 let isReplyPending = false;
 let retryRequest = null;
 let contextVersion = 0;
@@ -172,7 +178,9 @@ function messageElement(message) {
     article.className = `chat-message is-${message.speaker}`;
     const label = document.createElement('p');
     label.className = 'chat-message-speaker';
-    label.textContent = message.speaker === 'assistant' ? 'Assistant' : 'You';
+    label.textContent = message.speaker === 'assistant'
+        ? 'Assistant'
+        : (message.speaker === 'notice' ? 'Context update' : 'You');
     const body = document.createElement('div');
     body.className = 'chat-message-body';
     renderSafeMarkdown(body, message.text);
@@ -224,7 +232,40 @@ function activeFilterText() {
         labels.push(`${filterName}: ${options.join(', ')}`);
     }
 
-    return labels.length ? labels.join(' · ') : 'All filters';
+    return labels.length ? labels.join(' · ') : 'No filters (all data)';
+}
+
+function appendContextNotice() {
+    const notice = {
+        speaker: 'notice',
+        text: 'The data filters changed. Earlier answers remain visible above for reference, but are not sent with the new data context.',
+    };
+    savedConversation = [...savedConversation, notice].slice(-40);
+    writeChatHistory(savedConversation);
+    if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
+    conversation.append(messageElement(notice));
+    conversation.scrollTop = conversation.scrollHeight;
+}
+
+function keepQuestionsOnlyInModelHistory() {
+    modelHistory = modelHistory.filter((item) => item.speaker === 'user');
+    writeChatModelHistory(modelHistory);
+}
+
+function setChatFilters(filters) {
+    if (sameFilters(activeFilters, filters)) {
+        refreshContext();
+        return;
+    }
+
+    activeFilters = filters;
+    // Keep questions for short follow-ups; old answers stay visible but are not sent.
+    keepQuestionsOnlyInModelHistory();
+    retryRequest = null;
+    errorBox.hidden = true;
+    writeChatContextFilters(activeFilters);
+    appendContextNotice();
+    refreshContext();
 }
 
 function renderFilterStatus(count = null) {
@@ -294,7 +335,7 @@ async function sendMessage(text = input.value, retry = false) {
 
     const previousHistory = retry && retryRequest
         ? retryRequest.history
-        : savedConversation.slice(-10);
+        : modelHistory.slice(-10);
     if (!retry) {
         retryRequest = null;
         if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
@@ -328,12 +369,18 @@ async function sendMessage(text = input.value, retry = false) {
             throw new Error('The chat service returned an empty reply. Please try again.');
         }
 
-        savedConversation = [
-            ...savedConversation,
+        const completedTurn = [
             { speaker: 'user', text: question },
             { speaker: 'assistant', text: payload.reply },
+        ];
+        savedConversation = [
+            ...savedConversation,
+            ...completedTurn,
         ].slice(-40);
+        modelHistory = [...modelHistory, ...completedTurn].slice(-40);
         writeChatHistory(savedConversation);
+        writeChatModelHistory(modelHistory);
+        writeChatContextFilters(activeFilters);
         typingIndicator.remove();
         conversation.append(messageElement({ speaker: 'assistant', text: payload.reply }));
         conversation.scrollTop = conversation.scrollHeight;
@@ -371,8 +418,11 @@ retryButton.addEventListener('click', () => {
 newChatButton.addEventListener('click', () => {
     if (isReplyPending) return;
     savedConversation = [];
+    modelHistory = [];
     retryRequest = null;
     writeChatHistory(savedConversation);
+    writeChatModelHistory(modelHistory);
+    writeChatContextFilters(activeFilters);
     errorBox.hidden = true;
     renderConversation();
     input.focus();
@@ -380,8 +430,7 @@ newChatButton.addEventListener('click', () => {
 
 useAllDataButton.addEventListener('click', () => {
     if (isReplyPending) return;
-    activeFilters = {};
-    refreshContext();
+    setChatFilters({});
 });
 
 for (const button of exampleButtons) {
@@ -391,7 +440,16 @@ for (const button of exampleButtons) {
     });
 }
 
+const storedContextFilters = readChatContextFilters();
+const contextChanged = storedContextFilters === null || !sameFilters(storedContextFilters, activeFilters);
+const hadConversation = savedConversation.length > 0 || modelHistory.length > 0;
+if (contextChanged) {
+    keepQuestionsOnlyInModelHistory();
+    writeChatContextFilters(activeFilters);
+}
+
 renderConversation();
+if (contextChanged && hadConversation) appendContextNotice();
 loadFilterDefinitions()
     .then(() => refreshContext())
     .catch(() => {

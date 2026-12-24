@@ -1,5 +1,7 @@
 const DASHBOARD_FILTERS_KEY = 'social-dashboard-filters-v1';
-export const CHAT_HISTORY_KEY = 'social-chat-history-v1';
+const CHAT_HISTORY_KEY = 'social-chat-history-v1';
+const CHAT_MODEL_HISTORY_KEY = 'social-chat-model-history-v1';
+const CHAT_CONTEXT_FILTERS_KEY = 'social-chat-context-filters-v1';
 
 const FILTER_NAMES = [
     'platform',
@@ -53,7 +55,7 @@ export function readChatHistory() {
         if (!Array.isArray(stored)) return [];
         return stored
             .filter((message) => message
-                && ['user', 'assistant'].includes(message.speaker)
+                && ['user', 'assistant', 'notice'].includes(message.speaker)
                 && typeof message.text === 'string')
             .slice(-40);
     } catch {
@@ -67,4 +69,55 @@ export function writeChatHistory(messages) {
     } catch {
         // The chat remains usable if storage is unavailable.
     }
+}
+
+export function readChatModelHistory() {
+    try {
+        const stored = JSON.parse(sessionStorage.getItem(CHAT_MODEL_HISTORY_KEY) ?? '[]');
+        if (!Array.isArray(stored)) return [];
+        return stored
+            .filter((message) => message
+                && ['user', 'assistant'].includes(message.speaker)
+                && typeof message.text === 'string')
+            .slice(-40);
+    } catch {
+        return [];
+    }
+}
+
+export function writeChatModelHistory(messages) {
+    try {
+        sessionStorage.setItem(CHAT_MODEL_HISTORY_KEY, JSON.stringify(messages.slice(-40)));
+    } catch {
+        // The chat remains usable if storage is unavailable.
+    }
+}
+
+export function readChatContextFilters() {
+    try {
+        const stored = sessionStorage.getItem(CHAT_CONTEXT_FILTERS_KEY);
+        return stored === null ? null : normalizeFilters(JSON.parse(stored));
+    } catch {
+        return null;
+    }
+}
+
+export function writeChatContextFilters(filters) {
+    try {
+        sessionStorage.setItem(CHAT_CONTEXT_FILTERS_KEY, JSON.stringify(normalizeFilters(filters)));
+    } catch {
+        // The chat remains usable if storage is unavailable.
+    }
+}
+
+export function sameFilters(left, right) {
+    const stable = (filters) => {
+        const normalized = normalizeFilters(filters);
+        return JSON.stringify(Object.fromEntries(Object.keys(normalized).sort().map((key) => [
+            key,
+            [...normalized[key]].sort(),
+        ])));
+    };
+
+    return stable(left) === stable(right);
 }

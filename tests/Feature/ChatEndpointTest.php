@@ -37,6 +37,9 @@ class ChatEndpointTest extends TestCase
         $this->assertSame('test-model', $provider->lastModel());
         $this->assertSame('system', $provider->lastConversation()[0]->speaker);
         $this->assertStringContainsString('record_count', $provider->lastConversation()[0]->text);
+        $this->assertStringContainsString('out-of-scope question', $provider->lastConversation()[0]->text);
+        $this->assertStringContainsString('such as income', $provider->lastConversation()[0]->text);
+        $this->assertStringContainsString('current DATA CONTEXT is the only source of data', $provider->lastConversation()[0]->text);
         $this->assertSame('Summarize daily usage.', $provider->lastConversation()[3]->text);
     }
 

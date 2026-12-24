@@ -40,13 +40,13 @@ class ChatContextService
         SQL)->first();
 
         $records = (int) $summary->records;
-        $number = static fn ($value): ?float => $value === null ? null : (float) $value;
+        $number = static fn ($value): ?float => $value === null ? null : round((float) $value, 2);
         $stat = static fn ($mean, $valid): array => [
             'mean' => $number($mean),
             'n_valid' => (int) $valid,
             'n_missing' => $records - (int) $valid,
         ];
-        $percent = static fn ($count): ?float => $records > 0 ? 100 * (int) $count / $records : null;
+        $percent = static fn ($count): ?float => $records > 0 ? round(100 * (int) $count / $records, 2) : null;
         $impactCounts = [
             'Beneficial' => (int) $summary->beneficial,
             'Neutral' => (int) $summary->neutral,
@@ -92,8 +92,15 @@ class ChatContextService
         foreach ([
             'by_daily_usage_category' => 'daily_usage_category',
             'by_late_night_usage' => 'late_night_usage',
+            'by_primary_platform' => 'primary_platform',
         ] as $comparisonName => $groupColumn) {
-            $select = ['count(*) AS records'];
+            $select = [
+                'count(*) AS n_group',
+                'count(overall_impact) AS overall_impact_n',
+                "count(*) FILTER (WHERE overall_impact = 'Beneficial') AS impact_beneficial",
+                "count(*) FILTER (WHERE overall_impact = 'Neutral') AS impact_neutral",
+                "count(*) FILTER (WHERE overall_impact = 'Negative') AS impact_negative",
+            ];
             foreach ($comparisonStats as $metric => $column) {
                 $select[] = "avg({$column}) AS {$metric}_mean";
                 $select[] = "count({$column}) AS {$metric}_n";
@@ -108,7 +115,7 @@ class ChatContextService
                 ->get();
 
             $comparisons[$comparisonName] = $rows->map(function ($row) use ($groupColumn, $comparisonName, $comparisonStats): array {
-                $groupSize = (int) $row->records;
+                $groupSize = (int) $row->n_group;
                 $rawValue = $row->{$groupColumn};
                 $value = $comparisonName === 'by_late_night_usage'
                     ? (filter_var($rawValue, FILTER_VALIDATE_BOOLEAN) ? 'true' : 'false')
@@ -118,21 +125,44 @@ class ChatContextService
                 foreach ($comparisonStats as $metric => $column) {
                     $valid = (int) $row->{$metric.'_n'};
                     $metrics[$metric] = [
-                        'mean' => $row->{$metric.'_mean'} === null ? null : (float) $row->{$metric.'_mean'},
+                        'mean' => $row->{$metric.'_mean'} === null ? null : round((float) $row->{$metric.'_mean'}, 2),
                         'n_valid' => $valid,
                         'n_missing' => $groupSize - $valid,
+                        'small_sample' => $valid < 30,
                     ];
                 }
 
-                return [
+                $result = [
                     'value' => $value,
                     'label' => $comparisonName === 'by_late_night_usage'
                         ? ($value === 'true' ? 'Yes' : 'No')
                         : $value,
-                    'n' => $groupSize,
+                    'n_group' => $groupSize,
                     'small_sample' => $groupSize < 30,
                     'metrics' => $metrics,
                 ];
+
+                if ($comparisonName === 'by_primary_platform') {
+                    $impactN = (int) $row->overall_impact_n;
+                    $impactCounts = [
+                        'Beneficial' => (int) $row->impact_beneficial,
+                        'Neutral' => (int) $row->impact_neutral,
+                        'Negative' => (int) $row->impact_negative,
+                    ];
+
+                    $result['overall_impact'] = [
+                        'n_valid' => $impactN,
+                        'n_missing' => $groupSize - $impactN,
+                        'counts' => $impactCounts,
+                        'small_sample' => $impactN < 30,
+                        'share_percent' => array_map(
+                            static fn (int $count): ?float => $impactN > 0 ? round(100 * $count / $impactN, 2) : null,
+                            $impactCounts,
+                        ),
+                    ];
+                }
+
+                return $result;
             })->all();
         }
 

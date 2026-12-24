@@ -94,6 +94,15 @@
     align-self: flex-start;
 }
 
+.chat-message.is-notice {
+    align-self: stretch;
+    width: 100%;
+    max-width: 100%;
+    border-style: dashed;
+    background: var(--color-accent-soft);
+    color: var(--color-muted);
+}
+
 .chat-message-speaker {
     margin: 0 0 var(--space-1);
     color: var(--color-muted);
