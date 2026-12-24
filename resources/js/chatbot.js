@@ -1,0 +1,400 @@
+import '../css/dashboard.css';
+import '../css/chatbot.css';
+import './dashboard-navigation.js';
+import {
+    queryForFilters,
+    readChatHistory,
+    readDashboardFilters,
+    writeChatHistory,
+} from './chat-session.js';
+
+const conversation = document.getElementById('chat-conversation');
+const filterSummary = document.getElementById('chat-active-filters');
+const recordCount = document.getElementById('chat-record-count');
+const useAllDataButton = document.getElementById('use-all-data');
+const newChatButton = document.getElementById('new-chat');
+const form = document.getElementById('chat-form');
+const input = document.getElementById('chat-input');
+const sendButton = document.getElementById('chat-send');
+const errorBox = document.getElementById('chat-error');
+const errorMessage = document.getElementById('chat-error-message');
+const retryButton = document.getElementById('chat-retry');
+const exampleButtons = [...document.querySelectorAll('.chat-example')];
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+let activeFilters = readDashboardFilters();
+let filterDefinitions = [];
+let savedConversation = readChatHistory();
+let isReplyPending = false;
+let retryRequest = null;
+let contextVersion = 0;
+
+function appendInlineMarkdown(parent, text) {
+    const pattern = /(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\*[^*\n]+\*)/g;
+    let cursor = 0;
+
+    for (const match of text.matchAll(pattern)) {
+        const index = match.index ?? 0;
+        if (index > cursor) parent.append(document.createTextNode(text.slice(cursor, index)));
+
+        const token = match[0];
+        if (token.startsWith('**') || token.startsWith('__')) {
+            const strong = document.createElement('strong');
+            strong.textContent = token.slice(2, -2);
+            parent.append(strong);
+        } else if (token.startsWith('`')) {
+            const code = document.createElement('code');
+            code.textContent = token.slice(1, -1);
+            parent.append(code);
+        } else {
+            const emphasis = document.createElement('em');
+            emphasis.textContent = token.slice(1, -1);
+            parent.append(emphasis);
+        }
+        cursor = index + token.length;
+    }
+
+    if (cursor < text.length) parent.append(document.createTextNode(text.slice(cursor)));
+}
+
+function isListLine(line) {
+    return /^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line);
+}
+
+function listKind(line) {
+    return /^\s*\d+[.)]\s+/.test(line) ? 'ol' : 'ul';
+}
+
+function listText(line) {
+    return line.replace(/^\s*(?:[-*+]\s+|\d+[.)]\s+)/, '');
+}
+
+function tableCells(line) {
+    return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+}
+
+function isTableSeparator(line) {
+    const cells = tableCells(line);
+    return cells.length > 1 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+function isBlockStart(lines, index) {
+    return /^#{1,4}\s+/.test(lines[index])
+        || isListLine(lines[index])
+        || (lines[index].includes('|') && isTableSeparator(lines[index + 1] ?? ''));
+}
+
+function appendMarkdownTable(parent, lines, start) {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'chat-table-scroll';
+    const table = document.createElement('table');
+    const header = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    for (const cell of tableCells(lines[start])) {
+        const th = document.createElement('th');
+        appendInlineMarkdown(th, cell);
+        headerRow.append(th);
+    }
+    header.append(headerRow);
+    table.append(header);
+
+    const body = document.createElement('tbody');
+    let index = start + 2;
+    while (index < lines.length && lines[index].includes('|') && lines[index].trim() !== '') {
+        const row = document.createElement('tr');
+        for (const cell of tableCells(lines[index])) {
+            const td = document.createElement('td');
+            appendInlineMarkdown(td, cell);
+            row.append(td);
+        }
+        body.append(row);
+        index += 1;
+    }
+    table.append(body);
+    wrapper.append(table);
+    parent.append(wrapper);
+    return index;
+}
+
+function renderSafeMarkdown(parent, markdown) {
+    const lines = String(markdown).replace(/\r\n?/g, '\n').split('\n');
+    let index = 0;
+
+    while (index < lines.length) {
+        if (lines[index].trim() === '') {
+            index += 1;
+            continue;
+        }
+
+        const heading = lines[index].match(/^(#{1,4})\s+(.+)$/);
+        if (heading) {
+            const node = document.createElement(heading[1].length <= 2 ? 'h3' : 'h4');
+            appendInlineMarkdown(node, heading[2]);
+            parent.append(node);
+            index += 1;
+            continue;
+        }
+
+        if (lines[index].includes('|') && isTableSeparator(lines[index + 1] ?? '')) {
+            index = appendMarkdownTable(parent, lines, index);
+            continue;
+        }
+
+        if (isListLine(lines[index])) {
+            const tagName = listKind(lines[index]);
+            const list = document.createElement(tagName);
+            while (index < lines.length && isListLine(lines[index]) && listKind(lines[index]) === tagName) {
+                const item = document.createElement('li');
+                appendInlineMarkdown(item, listText(lines[index]));
+                list.append(item);
+                index += 1;
+            }
+            parent.append(list);
+            continue;
+        }
+
+        const paragraphLines = [];
+        while (index < lines.length && lines[index].trim() !== '' && !isBlockStart(lines, index)) {
+            paragraphLines.push(lines[index]);
+            index += 1;
+        }
+        const paragraph = document.createElement('p');
+        paragraphLines.forEach((line, lineIndex) => {
+            if (lineIndex > 0) paragraph.append(document.createElement('br'));
+            appendInlineMarkdown(paragraph, line);
+        });
+        parent.append(paragraph);
+    }
+}
+
+function messageElement(message) {
+    const article = document.createElement('article');
+    article.className = `chat-message is-${message.speaker}`;
+    const label = document.createElement('p');
+    label.className = 'chat-message-speaker';
+    label.textContent = message.speaker === 'assistant' ? 'Assistant' : 'You';
+    const body = document.createElement('div');
+    body.className = 'chat-message-body';
+    renderSafeMarkdown(body, message.text);
+    article.append(label, body);
+    return article;
+}
+
+function renderConversation() {
+    conversation.replaceChildren();
+    if (savedConversation.length === 0) {
+        const empty = document.createElement('p');
+        empty.className = 'chat-empty';
+        empty.textContent = 'Your conversation will appear here. Choose an example or type a question.';
+        conversation.append(empty);
+        return;
+    }
+
+    for (const message of savedConversation) conversation.append(messageElement(message));
+    conversation.scrollTop = conversation.scrollHeight;
+}
+
+function appendTurnMessage(speaker, text) {
+    const node = messageElement({ speaker, text });
+    conversation.append(node);
+    conversation.scrollTop = conversation.scrollHeight;
+    return node;
+}
+
+function appendTypingIndicator() {
+    const indicator = document.createElement('div');
+    indicator.className = 'chat-typing';
+    indicator.setAttribute('role', 'status');
+    indicator.textContent = 'Assistant is replying…';
+    conversation.append(indicator);
+    conversation.scrollTop = conversation.scrollHeight;
+    return indicator;
+}
+
+function activeFilterText() {
+    const labels = [];
+    for (const [name, values] of Object.entries(activeFilters)) {
+        const definition = filterDefinitions.find((item) => item.name === name);
+        const filterName = definition?.label ?? name.replaceAll('_', ' ');
+        const options = values.map((value) => {
+            const option = definition?.options?.find((item) => item.value === value);
+            if (name === 'late_night_usage') return value === 'true' ? 'Yes' : 'No';
+            return option?.label ?? value;
+        });
+        labels.push(`${filterName}: ${options.join(', ')}`);
+    }
+
+    return labels.length ? labels.join(' · ') : 'All filters';
+}
+
+function renderFilterStatus(count = null) {
+    filterSummary.textContent = activeFilterText();
+    recordCount.textContent = Number.isFinite(count)
+        ? `${numberFormat.format(count)} ${count === 1 ? 'record' : 'records'}`
+        : 'Record count unavailable';
+}
+
+async function loadFilterDefinitions() {
+    const response = await fetch('/api/social-media/filters', {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+    });
+    if (!response.ok) throw new Error('Could not load filter labels.');
+    const payload = await response.json();
+    filterDefinitions = Array.isArray(payload.filters) ? payload.filters : [];
+}
+
+async function refreshContext() {
+    const version = ++contextVersion;
+    const query = queryForFilters(activeFilters);
+    const suffix = query ? `?${query}` : '';
+    recordCount.textContent = 'Loading records…';
+    filterSummary.textContent = activeFilterText();
+
+    try {
+        const response = await fetch(`/api/social-media/kpi${suffix}`, {
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('Could not load the filtered record count.');
+        const payload = await response.json();
+        if (version !== contextVersion) return;
+        renderFilterStatus(Number(payload?.kpi?.records));
+    } catch {
+        if (version !== contextVersion) return;
+        renderFilterStatus(null);
+    }
+}
+
+function setBusy(busy, typingIndicator = null) {
+    isReplyPending = busy;
+    input.disabled = busy;
+    sendButton.disabled = busy;
+    newChatButton.disabled = busy;
+    useAllDataButton.disabled = busy;
+    exampleButtons.forEach((button) => { button.disabled = busy; });
+    if (!busy) typingIndicator?.remove();
+}
+
+async function responseError(response) {
+    try {
+        const payload = await response.json();
+        if (typeof payload?.message === 'string' && payload.message.trim()) return payload.message;
+    } catch {
+        // Use a generic message if the server response is not JSON.
+    }
+    return response.status === 429
+        ? 'The chat is rate limited. Please wait and try again.'
+        : 'The request could not be completed. Please try again.';
+}
+
+async function sendMessage(text = input.value, retry = false) {
+    const question = String(text).trim();
+    if (isReplyPending || question === '') return;
+
+    const previousHistory = retry && retryRequest
+        ? retryRequest.history
+        : savedConversation.slice(-10);
+    if (!retry) {
+        retryRequest = null;
+        if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
+        appendTurnMessage('user', question);
+    } else {
+        input.value = question;
+    }
+
+    errorBox.hidden = true;
+    input.value = question;
+    const typingIndicator = appendTypingIndicator();
+    setBusy(true, typingIndicator);
+
+    try {
+        const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+            },
+            cache: 'no-store',
+            body: JSON.stringify({
+                message: question,
+                history: previousHistory,
+                filters: activeFilters,
+            }),
+        });
+        if (!response.ok) throw new Error(await responseError(response));
+        const payload = await response.json();
+        if (typeof payload?.reply !== 'string' || payload.reply.trim() === '') {
+            throw new Error('The chat service returned an empty reply. Please try again.');
+        }
+
+        savedConversation = [
+            ...savedConversation,
+            { speaker: 'user', text: question },
+            { speaker: 'assistant', text: payload.reply },
+        ].slice(-40);
+        writeChatHistory(savedConversation);
+        typingIndicator.remove();
+        conversation.append(messageElement({ speaker: 'assistant', text: payload.reply }));
+        conversation.scrollTop = conversation.scrollHeight;
+        retryRequest = null;
+        if (input.value.trim() === question) input.value = '';
+    } catch (error) {
+        retryRequest = { text: question, history: previousHistory };
+        input.value = question;
+        errorMessage.textContent = error instanceof TypeError
+            ? 'Could not connect to the chat service. Check your connection and try again.'
+            : error.message;
+        errorBox.hidden = false;
+    } finally {
+        setBusy(false, typingIndicator);
+    }
+}
+
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const retry = retryRequest && input.value.trim() === retryRequest.text;
+    void sendMessage(input.value, Boolean(retry));
+});
+
+input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+    }
+});
+
+retryButton.addEventListener('click', () => {
+    if (retryRequest) void sendMessage(retryRequest.text, true);
+});
+
+newChatButton.addEventListener('click', () => {
+    if (isReplyPending) return;
+    savedConversation = [];
+    retryRequest = null;
+    writeChatHistory(savedConversation);
+    errorBox.hidden = true;
+    renderConversation();
+    input.focus();
+});
+
+useAllDataButton.addEventListener('click', () => {
+    if (isReplyPending) return;
+    activeFilters = {};
+    refreshContext();
+});
+
+for (const button of exampleButtons) {
+    button.addEventListener('click', () => {
+        input.value = button.textContent.trim();
+        form.requestSubmit();
+    });
+}
+
+renderConversation();
+loadFilterDefinitions()
+    .then(() => refreshContext())
+    .catch(() => {
+        filterSummary.textContent = activeFilterText();
+        recordCount.textContent = 'Record count unavailable';
+    });

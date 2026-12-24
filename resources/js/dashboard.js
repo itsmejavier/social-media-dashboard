@@ -1,5 +1,7 @@
 import manifest from '../social-media/manifest.json';
 import '../css/dashboard.css';
+import './dashboard-navigation.js';
+import { readDashboardFilters, queryForFilters, writeDashboardFilters } from './chat-session.js';
 
 const specModules = import.meta.glob('../social-media/specs/*.vl.json', { eager: true });
 const filterGroups = document.getElementById('filter-groups');
@@ -11,14 +13,6 @@ const recordCount = document.getElementById('record-count');
 const kpiGrid = document.getElementById('kpi-grid');
 const chartsRoot = document.getElementById('charts-root');
 const dashboardLayout = document.getElementById('dashboard-layout');
-const dashboardMain = document.querySelector('.dashboard-main');
-const dashboardSidebar = document.getElementById('dashboard-sidebar');
-const sidebarToggle = document.getElementById('sidebar-toggle');
-const sidebarClose = document.getElementById('sidebar-close');
-const sidebarBackdrop = document.getElementById('sidebar-backdrop');
-const mobileSidebarMedia = window.matchMedia('(max-width: 760px)');
-const reducedMotionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
-const SIDEBAR_TRANSITION_MS = 230;
 const REDRAW_STAGGER_MS = 110;
 
 const filterDefinitions = new Map();
@@ -30,11 +24,6 @@ let filtersReady = false;
 let vegaEmbedPromise = null;
 let layoutVersion = 0;
 let resizeTimer = null;
-let sidebarCollapsed = false;
-let sidebarAnimationTimer = null;
-let mobileSidebarCloseTimer = null;
-let sidebarAnimationActive = false;
-let sidebarFlipAnimations = [];
 const responsiveRedrawQueue = [];
 let responsiveRedrawVersion = 0;
 let responsiveRedrawPromise = null;
@@ -86,195 +75,21 @@ function updateActiveFilterCount() {
     filterCountLabel.textContent = `${active} active`;
 }
 
-function syncSidebarState() {
-    const mobile = mobileSidebarMedia.matches;
-    const isOpen = dashboardLayout.classList.contains('is-sidebar-open');
-
-    if (mobile) {
-        dashboardSidebar.inert = !isOpen;
-        if (isOpen) {
-            window.clearTimeout(mobileSidebarCloseTimer);
-            dashboardLayout.classList.remove('is-sidebar-closing');
-            sidebarBackdrop.hidden = false;
-            window.requestAnimationFrame(() => {
-                if (dashboardLayout.classList.contains('is-sidebar-open')) {
-                    sidebarBackdrop.classList.add('is-visible');
-                }
-            });
-        } else {
-            sidebarBackdrop.classList.remove('is-visible');
-        }
-        document.body.classList.toggle('navigation-open', isOpen);
-        sidebarToggle.setAttribute('aria-expanded', String(isOpen));
-        const label = isOpen ? 'Hide sidebar' : 'Show sidebar';
-        sidebarToggle.setAttribute('aria-label', label);
-        sidebarToggle.title = label;
-        return;
-    }
-
-    dashboardLayout.classList.remove('is-sidebar-open');
-    dashboardLayout.classList.remove('is-sidebar-closing');
-    dashboardLayout.classList.toggle('is-sidebar-collapsed', sidebarCollapsed);
-    dashboardSidebar.inert = false;
-    window.clearTimeout(mobileSidebarCloseTimer);
-    sidebarBackdrop.classList.remove('is-visible');
-    sidebarBackdrop.hidden = true;
-    document.body.classList.remove('navigation-open');
-    sidebarToggle.setAttribute('aria-expanded', String(!sidebarCollapsed));
-    const label = sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar';
-    sidebarToggle.setAttribute('aria-label', label);
-    sidebarToggle.title = label;
+function currentFilters() {
+    return Object.fromEntries([...filterDefinitions].flatMap(([name, fieldset]) => {
+        const values = [...fieldset.querySelectorAll('input:checked')].map((input) => input.value);
+        return values.length ? [[name, values]] : [];
+    }));
 }
 
-function closeMobileSidebar(returnFocus = false) {
-    dashboardLayout.classList.remove('is-sidebar-open');
-    dashboardLayout.classList.add('is-sidebar-closing');
-    sidebarBackdrop.classList.remove('is-visible');
-    syncSidebarState();
-    window.clearTimeout(mobileSidebarCloseTimer);
-    mobileSidebarCloseTimer = window.setTimeout(() => {
-        if (!dashboardLayout.classList.contains('is-sidebar-open')) {
-            dashboardLayout.classList.remove('is-sidebar-closing');
-            sidebarBackdrop.hidden = true;
-        }
-    }, reducedMotionMedia.matches ? 0 : SIDEBAR_TRANSITION_MS);
-    if (returnFocus) sidebarToggle.focus();
+function isSidebarAnimating() {
+    return dashboardLayout.classList.contains('is-sidebar-animating');
 }
 
 function cancelResponsiveRedrawQueue() {
     responsiveRedrawVersion += 1;
     responsiveRedrawQueue.length = 0;
 }
-
-function beginDesktopSidebarTransition() {
-    window.clearTimeout(sidebarAnimationTimer);
-    window.clearTimeout(resizeTimer);
-    cancelResponsiveRedrawQueue();
-    sidebarFlipAnimations.forEach((animation) => animation.cancel());
-    sidebarFlipAnimations = [];
-    sidebarAnimationActive = true;
-    dashboardLayout.classList.add('is-sidebar-animating');
-}
-
-function finishDesktopSidebarTransition() {
-    sidebarAnimationActive = false;
-    dashboardLayout.classList.remove('is-sidebar-animating');
-    sidebarFlipAnimations.forEach((animation) => animation.cancel());
-    sidebarFlipAnimations = [];
-    scheduleResponsiveRedraw(0);
-}
-
-function animateDesktopFlip(element, beforeRect, afterRect) {
-    if (!beforeRect || afterRect.width <= 0) return;
-
-    const translateX = beforeRect.left - afterRect.left;
-    const translateY = beforeRect.top - afterRect.top;
-    const scaleX = beforeRect.width / afterRect.width;
-    const animation = element.animate([
-        { transform: `translate(${translateX}px, ${translateY}px) scaleX(${scaleX})` },
-        { transform: 'none' },
-    ], {
-        duration: SIDEBAR_TRANSITION_MS,
-        easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-        fill: 'both',
-    });
-    sidebarFlipAnimations.push(animation);
-}
-
-function animateDesktopSidebarLabels() {
-    const hiding = sidebarCollapsed;
-    for (const label of dashboardSidebar.querySelectorAll('.sidebar-brand-copy, .sidebar-link-copy, .coming-soon')) {
-        const animation = label.animate([
-            {
-                opacity: hiding ? 1 : 0,
-                transform: hiding ? 'translateX(0)' : 'translateX(-6px)',
-            },
-            {
-                opacity: hiding ? 0 : 1,
-                transform: hiding ? 'translateX(-6px)' : 'translateX(0)',
-            },
-        ], {
-            duration: SIDEBAR_TRANSITION_MS,
-            easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-            fill: 'both',
-        });
-        sidebarFlipAnimations.push(animation);
-    }
-}
-
-sidebarToggle.addEventListener('click', () => {
-    if (mobileSidebarMedia.matches) {
-        const isOpen = !dashboardLayout.classList.contains('is-sidebar-open');
-        if (isOpen) {
-            dashboardLayout.classList.remove('is-sidebar-closing');
-            dashboardLayout.classList.add('is-sidebar-open');
-            syncSidebarState();
-            dashboardSidebar.querySelector('.sidebar-link.is-active').focus();
-        } else {
-            closeMobileSidebar(true);
-        }
-        return;
-    }
-
-    const beforeRects = reducedMotionMedia.matches
-        ? null
-        : {
-            sidebar: dashboardSidebar.getBoundingClientRect(),
-            main: dashboardMain.getBoundingClientRect(),
-        };
-    beginDesktopSidebarTransition();
-    sidebarCollapsed = !sidebarCollapsed;
-    syncSidebarState();
-    handleViewportResize();
-    if (beforeRects) {
-        animateDesktopFlip(dashboardSidebar, beforeRects.sidebar, dashboardSidebar.getBoundingClientRect());
-        animateDesktopFlip(dashboardMain, beforeRects.main, dashboardMain.getBoundingClientRect());
-        animateDesktopSidebarLabels();
-    }
-    sidebarAnimationTimer = window.setTimeout(
-        finishDesktopSidebarTransition,
-        reducedMotionMedia.matches ? 0 : SIDEBAR_TRANSITION_MS + 30,
-    );
-});
-
-sidebarClose.addEventListener('click', () => closeMobileSidebar(true));
-sidebarBackdrop.addEventListener('click', () => closeMobileSidebar(true));
-document.addEventListener('keydown', (event) => {
-    const isMobileOpen = mobileSidebarMedia.matches
-        && dashboardLayout.classList.contains('is-sidebar-open');
-    if (event.key === 'Escape' && isMobileOpen) {
-        closeMobileSidebar(true);
-        return;
-    }
-
-    if (event.key === 'Tab' && isMobileOpen) {
-        const focusable = [...dashboardSidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-            .filter((item) => !item.hidden && item.getAttribute('aria-hidden') !== 'true');
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault();
-            last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-            event.preventDefault();
-            first?.focus();
-        }
-    }
-});
-
-if (typeof mobileSidebarMedia.addEventListener === 'function') {
-    mobileSidebarMedia.addEventListener('change', () => {
-        syncSidebarState();
-        handleViewportResize();
-    });
-} else {
-    mobileSidebarMedia.addListener(() => {
-        syncSidebarState();
-        handleViewportResize();
-    });
-}
-
-syncSidebarState();
 
 function buildKpiCards() {
     const definitions = [
@@ -386,19 +201,22 @@ function buildFilterControls(definitions) {
         filterDefinitions.set(definition.name, fieldset);
     }
 
+    const savedFilters = readDashboardFilters();
+    for (const [name, values] of Object.entries(savedFilters)) {
+        const fieldset = filterDefinitions.get(name);
+        if (!fieldset) continue;
+        for (const checkbox of fieldset.querySelectorAll('input[type="checkbox"]')) {
+            checkbox.checked = values.includes(checkbox.value);
+        }
+    }
+
+    writeDashboardFilters(currentFilters());
     updateActiveFilterCount();
     resetButton.disabled = false;
 }
 
 function currentQuery() {
-    const query = new URLSearchParams();
-
-    for (const [name, fieldset] of filterDefinitions) {
-        const selected = [...fieldset.querySelectorAll('input:checked')];
-        for (const input of selected) query.append(`${name}[]`, input.value);
-    }
-
-    return query.toString();
+    return queryForFilters(currentFilters());
 }
 
 function makeApiUrl(path) {
@@ -923,7 +741,7 @@ async function loadChart(state, token) {
 
 async function renderChart(state, payload, token) {
     if (state.pending || token !== generation) return;
-    if (sidebarAnimationActive) {
+    if (isSidebarAnimating()) {
         state.needsLayout = true;
         state.card.classList.add('is-layout-stale');
         return;
@@ -1028,13 +846,13 @@ function enqueueResponsiveRedraw(state, token = generation) {
 }
 
 function drainResponsiveRedrawQueue() {
-    if (responsiveRedrawPromise || sidebarAnimationActive) return;
+    if (responsiveRedrawPromise || isSidebarAnimating()) return;
     const queueVersion = responsiveRedrawVersion;
 
     responsiveRedrawPromise = (async () => {
         while (responsiveRedrawQueue.length > 0
             && queueVersion === responsiveRedrawVersion
-            && !sidebarAnimationActive) {
+            && !isSidebarAnimating()) {
             const { state, token } = responsiveRedrawQueue.shift();
             if (token !== generation || !state.needsLayout || !state.payload || state.pending
                 || Number(state.payload.meta.n_total) === 0) continue;
@@ -1050,15 +868,15 @@ function drainResponsiveRedrawQueue() {
         }
     })().finally(() => {
         responsiveRedrawPromise = null;
-        if (responsiveRedrawQueue.length > 0 && !sidebarAnimationActive) drainResponsiveRedrawQueue();
+        if (responsiveRedrawQueue.length > 0 && !isSidebarAnimating()) drainResponsiveRedrawQueue();
     });
 }
 
 function scheduleResponsiveRedraw(delay = 180) {
-    if (sidebarAnimationActive) return;
+    if (isSidebarAnimating()) return;
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
-        if (sidebarAnimationActive) return;
+        if (isSidebarAnimating()) return;
         const token = generation;
         for (const state of chartStates) {
             if (!state.needsLayout || !state.payload || state.pending || Number(state.payload.meta.n_total) === 0) continue;
@@ -1074,17 +892,23 @@ function scheduleResponsiveRedraw(delay = 180) {
 
 function handleViewportResize() {
     layoutVersion += 1;
-    if (!sidebarAnimationActive) cancelResponsiveRedrawQueue();
+    if (!isSidebarAnimating()) cancelResponsiveRedrawQueue();
     for (const state of chartStates) {
         if (state.embed || (state.pending && state.payload)) {
             state.needsLayout = true;
             state.card.classList.add('is-layout-stale');
         }
     }
-    if (!sidebarAnimationActive) scheduleResponsiveRedraw();
+    if (!isSidebarAnimating()) scheduleResponsiveRedraw();
 }
 
 window.addEventListener('resize', handleViewportResize, { passive: true });
+window.addEventListener('dashboard-sidebar-transition-start', () => {
+    window.clearTimeout(resizeTimer);
+    cancelResponsiveRedrawQueue();
+});
+window.addEventListener('dashboard-sidebar-layout-change', handleViewportResize);
+window.addEventListener('dashboard-sidebar-layout-settled', () => scheduleResponsiveRedraw(0));
 
 function isNearViewport(card) {
     const bounds = card.getBoundingClientRect();
@@ -1121,6 +945,7 @@ const chartObserver = 'IntersectionObserver' in window
 function scheduleFilterRefresh() {
     const token = invalidateCharts();
     updateActiveFilterCount();
+    writeDashboardFilters(currentFilters());
     filterError.textContent = '';
     dashboardStatus.textContent = 'Loading filtered results…';
     if (chartObserver) {
