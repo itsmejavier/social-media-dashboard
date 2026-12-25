@@ -45,19 +45,33 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-1);
+    gap: 2px;
     min-width: 0;
+}
+
+.chatbot-page-header .eyebrow {
+    line-height: 1.2;
 }
 
 .chatbot-page-header h1 {
     flex: 0 0 auto;
     margin: 0;
     font-size: var(--font-page-title);
+    line-height: 1.05;
+}
+
+.chatbot-page-header h1::after {
+    width: 52px;
+    height: 3px;
+    margin-top: 4px;
 }
 
 .chatbot-page-header .page-intro {
+    max-width: 600px;
+    margin-top: 1px;
     overflow: hidden;
-    font-size: var(--font-sm);
+    font-size: var(--font-xs);
+    line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -644,15 +658,14 @@
     .chatbot-page-header .page-intro {
         max-width: 100%;
         font-size: var(--font-xs);
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
     }
 
     .chatbot-page-header > .button {
         flex: 0 0 auto;
         white-space: nowrap;
-    }
-
-    .chatbot-page-header .page-intro {
-        display: none;
     }
 
     .chat-context-copy {
@@ -691,10 +704,6 @@
         gap: 5px;
         padding-top: 5px;
         padding-bottom: max(5px, env(safe-area-inset-bottom));
-    }
-
-    .chatbot-page-header .page-intro {
-        display: none;
     }
 
     .chat-context {

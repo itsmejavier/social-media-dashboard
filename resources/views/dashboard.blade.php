@@ -21,18 +21,30 @@
     </header>
 
     <section class="controls-panel" aria-label="Filters and record count">
-        <details id="filters-panel">
-            <summary>
-                <span>Filters</span>
-                <span class="active-filter-count" id="filter-count-label" aria-live="polite">0 active</span>
-            </summary>
-            <p class="filter-help">Select one or more values. A group with no selection does not limit the data.</p>
-            <div id="filter-groups" class="filter-groups" aria-live="polite"></div>
-            <div class="filter-actions">
-                <button id="reset-filters" class="button button-secondary" type="button" disabled>Reset filters</button>
-                <p id="filter-error" class="inline-error" role="alert"></p>
-            </div>
-        </details>
+        <div class="filter-toolbar">
+            <details id="filters-panel">
+                <summary>
+                    <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path d="M4 6h16M7 12h10m-7 6h4"></path>
+                        <circle cx="8" cy="6" r="1.5"></circle>
+                        <circle cx="15" cy="12" r="1.5"></circle>
+                        <circle cx="12" cy="18" r="1.5"></circle>
+                    </svg>
+                    <span>Filters</span>
+                    <span class="active-filter-count" id="filter-count-label" aria-live="polite">0 active</span>
+                </summary>
+                <div class="filter-panel-content">
+                    <p class="filter-help">Select one or more values. A group with no selection does not limit the data.</p>
+                    <div id="filter-groups" class="filter-groups" aria-live="polite"></div>
+                    <div class="filter-actions">
+                        <button id="reset-filters" class="button button-secondary" type="button" disabled>Reset filters</button>
+                        <p id="filter-error" class="inline-error" role="alert"></p>
+                    </div>
+                </div>
+            </details>
+            <div id="active-filter-chips" class="active-filter-chips" role="list" aria-label="Active filters"></div>
+            <p id="record-count" class="record-count" role="status" aria-live="polite">Loading record count…</p>
+        </div>
         <p id="dashboard-status" class="dashboard-status" role="status" aria-live="polite">Loading dashboard…</p>
     </section>
 
@@ -42,7 +54,6 @@
                 <p class="section-kicker">At a glance</p>
                 <h2 id="kpi-heading">Summary</h2>
             </div>
-            <p id="record-count" class="record-count">Loading record count…</p>
         </div>
         <div id="kpi-grid" class="kpi-grid"></div>
     </section>

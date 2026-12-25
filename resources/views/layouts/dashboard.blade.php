@@ -44,10 +44,9 @@
                 </a>
             </nav>
             <svg class="sidebar-ornament" viewBox="0 0 252 300" aria-hidden="true" focusable="false">
-                <path d="M0 265c40-42 73-43 112-15 37 26 76 20 140-24v74H0z" fill="#343657" opacity=".8"></path>
-                <path d="M0 280c48-35 83-30 121-8 39 23 82 8 131-26v54H0z" fill="#282a4d"></path>
-                <path d="M-8 295c38-42 59-87 78-147" fill="none" stroke="#a4a0ba" stroke-linecap="round" stroke-width="2" opacity=".58"></path>
-                <path d="M34 222C8 214-2 193 3 171c21 2 39 18 31 42m9-30c-3-27 11-48 33-56 7 25-4 47-25 61m-18 57c-27 1-46-13-53-36 24-4 47 8 55 29m14-48c3-24 18-40 41-42 0 23-13 42-36 49" fill="#a4a0ba" opacity=".48"></path>
+                <path d="M-8 298c38-40 57-84 78-147 11-33 28-56 52-77" fill="none" stroke="#a4a0ba" stroke-linecap="round" stroke-width="2" opacity=".5"></path>
+                <path d="M29 252c-25-2-39-17-40-39 23-2 40 11 40 39m19-39c-3-27 12-49 35-57 7 25-4 48-26 62m-18 57c-27 1-46-13-53-36 24-4 47 8 55 29m20-54c4-25 19-42 43-44 1 25-14 43-39 50m-9-83c-22-12-28-31-18-53 20 9 29 28 21 52m40 21c16-20 37-25 58-13-11 23-31 29-58 17" fill="#a4a0ba" opacity=".36"></path>
+                <path d="M41 229c-8-13-15-27-21-42m39 11c11-13 19-26 24-42m-21 87c13-11 25-18 41-22m-20-39c12-10 22-17 37-23m-43-21c-7-15-10-29-11-43m71 44c13-9 26-15 41-19" fill="none" stroke="#c2bdd0" stroke-linecap="round" stroke-width="1.5" opacity=".42"></path>
             </svg>
         </aside>
 

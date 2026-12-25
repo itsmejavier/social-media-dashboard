@@ -7,6 +7,7 @@ const specModules = import.meta.glob('../social-media/specs/*.vl.json', { eager:
 const filterGroups = document.getElementById('filter-groups');
 const filterError = document.getElementById('filter-error');
 const filterCountLabel = document.getElementById('filter-count-label');
+const activeFilterChips = document.getElementById('active-filter-chips');
 const resetButton = document.getElementById('reset-filters');
 const dashboardStatus = document.getElementById('dashboard-status');
 const recordCount = document.getElementById('record-count');
@@ -55,6 +56,15 @@ const chartTitles = new Map([
 ]);
 const titleForChart = (chart) => chartTitles.get(chart.name) ?? humanize(chart.name);
 const integerFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const kpiIconPaths = {
+    records: ['M7 3.5h7l4 4v13H7z', 'M14 3.5v4h4', 'M10 12h5m-5 3h5'],
+    'daily-usage': ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Z', 'M12 7v5l3.5 2'],
+    'sleep-duration': ['M18.6 14.8A7.8 7.8 0 0 1 9.2 5.4a7.8 7.8 0 1 0 9.4 9.4Z', 'M17.5 5.5v3m-1.5-1.5h3'],
+    'mental-health': ['M12 20s-7.5-4.4-7.5-10a4.2 4.2 0 0 1 7.5-2.6A4.2 4.2 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z', 'M8.5 12h2l1-2 1.5 4 1-2h1.5'],
+    stress: ['M3 12h4l2-5 4 10 2-5h6'],
+    gpa: ['m3 9 9-5 9 5-9 5-9-5Z', 'M6 11v5c3.5 2.5 8.5 2.5 12 0v-5', 'M21 9v6'],
+    impact: ['M4 7h6m-6 5h11m-11 5h16', 'M17 5v4'],
+};
 const fixedCategoryStyles = {
     Academic_Level: {
         domain: ['High School', 'Undergraduate', 'Postgraduate'],
@@ -100,8 +110,30 @@ function setChartStatus(state, message, kind = '') {
 }
 
 function updateActiveFilterCount() {
-    const active = [...filterGroups.querySelectorAll('input:checked')].length;
+    const activeInputs = [...filterGroups.querySelectorAll('input:checked')];
+    const active = activeInputs.length;
     filterCountLabel.textContent = `${active} active`;
+    activeFilterChips.replaceChildren();
+
+    for (const input of activeInputs) {
+        const fieldset = input.closest('fieldset');
+        const groupName = fieldset?.querySelector('legend')?.textContent.trim() ?? humanize(input.name);
+        const optionName = input.labels?.[0]?.textContent.trim() ?? input.value;
+        const chip = element('span', 'filter-chip');
+        const label = element('span', 'filter-chip-label', `${groupName}: ${optionName}`);
+        const remove = element('button', 'filter-chip-remove', '×');
+        const chipName = `${groupName}: ${optionName}`;
+        chip.setAttribute('role', 'listitem');
+        label.title = chipName;
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Remove ${chipName} filter`);
+        remove.addEventListener('click', () => {
+            input.checked = false;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        chip.append(label, remove);
+        activeFilterChips.append(chip);
+    }
 }
 
 function currentFilters() {
@@ -123,7 +155,7 @@ function cancelResponsiveRedrawQueue() {
 function buildKpiCards() {
     const definitions = [
         ['Records', 'records', ''],
-        ['Daily Usage', 'daily-usage', ''],
+        ['Daily Usage', 'daily-usage', 'kpi-card-featured'],
         ['Sleep Duration', 'sleep-duration', ''],
         ['Mental Health Index', 'mental-health', ''],
         ['Perceived Stress Score', 'stress', ''],
@@ -133,7 +165,10 @@ function buildKpiCards() {
 
     for (const [title, id, className] of definitions) {
         const card = element('article', `kpi-card ${className}`.trim());
-        card.append(element('h3', '', title));
+        const heading = element('h3', 'kpi-label');
+        const label = element('span', '', title);
+        heading.append(createKpiIcon(id), label);
+        card.append(heading);
 
         if (id === 'impact') {
             const values = element('div', 'impact-values');
@@ -156,6 +191,22 @@ function buildKpiCards() {
 
         kpiGrid.append(card);
     }
+}
+
+function createKpiIcon(id) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('kpi-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+
+    for (const pathData of kpiIconPaths[id] ?? []) {
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pathData);
+        svg.append(path);
+    }
+
+    return svg;
 }
 
 function buildChartCards() {
