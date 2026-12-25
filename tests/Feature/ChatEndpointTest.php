@@ -53,4 +53,22 @@ class ChatEndpointTest extends TestCase
         $response->assertUnprocessable()
             ->assertJsonValidationErrors(['message', 'history']);
     }
+
+    public function test_chat_endpoint_includes_truncation_status_for_the_client(): void
+    {
+        config(['chat.provider' => 'fake', 'chat.model' => 'test-model']);
+
+        $context = Mockery::mock(ChatContextService::class);
+        $context->shouldReceive('build')->once()->with([])->andReturn([
+            'record_count' => 4,
+            'kpi' => [],
+            'breakdowns' => [],
+        ]);
+        $this->app->instance(ChatContextService::class, $context);
+        $this->app->instance(FakeChatProvider::class, new FakeChatProvider('Partial table.', true));
+
+        $this->postJson('/api/chat', ['message' => 'Show a table comparing all platforms.'])
+            ->assertOk()
+            ->assertExactJson(['reply' => 'Partial table.', 'truncated' => true]);
+    }
 }

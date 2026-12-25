@@ -13,6 +13,7 @@ final class FakeChatProvider implements ChatProvider
 
     public function __construct(
         private readonly string $replyText = 'This is a response from the local fake chat provider.',
+        private readonly bool $truncated = false,
     ) {
     }
 
@@ -22,7 +23,7 @@ final class FakeChatProvider implements ChatProvider
         $this->lastConversation = $conversation;
         $this->lastModel = $model;
 
-        return new ChatResponse($this->replyText);
+        return new ChatResponse($this->replyText, $this->truncated);
     }
 
     /** @return list<ChatMessage> */

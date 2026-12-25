@@ -14,6 +14,7 @@ import {
 } from './chat-session.js';
 
 const conversation = document.getElementById('chat-conversation');
+const emptyState = document.getElementById('chat-empty-state');
 const filterSummary = document.getElementById('chat-active-filters');
 const recordCount = document.getElementById('chat-record-count');
 const useAllDataButton = document.getElementById('use-all-data');
@@ -34,6 +35,49 @@ let modelHistory = readChatModelHistory();
 let isReplyPending = false;
 let retryRequest = null;
 let contextVersion = 0;
+let shouldFollowLatest = true;
+
+function updateUseAllDataVisibility() {
+    useAllDataButton.hidden = Object.keys(activeFilters).length === 0;
+}
+
+updateUseAllDataVisibility();
+
+function scrollToLatest(force = false) {
+    if (force) shouldFollowLatest = true;
+    if (force || shouldFollowLatest) conversation.scrollTop = conversation.scrollHeight;
+}
+
+conversation.addEventListener('scroll', () => {
+    shouldFollowLatest = conversation.scrollHeight - conversation.scrollTop - conversation.clientHeight < 48;
+}, { passive: true });
+
+window.addEventListener('resize', () => scrollToLatest());
+
+function copyText(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+
+    return new Promise((resolve, reject) => {
+        const temporaryInput = document.createElement('textarea');
+        temporaryInput.value = text;
+        temporaryInput.setAttribute('readonly', '');
+        temporaryInput.style.position = 'fixed';
+        temporaryInput.style.opacity = '0';
+        document.body.append(temporaryInput);
+        temporaryInput.select();
+        const copied = document.execCommand('copy');
+        temporaryInput.remove();
+        copied ? resolve() : reject(new Error('Copy failed'));
+    });
+}
+
+function resizeComposer() {
+    input.style.height = 'auto';
+    const maxHeight = Number.parseFloat(getComputedStyle(input).maxHeight) || 144;
+    const nextHeight = Math.min(Math.max(input.scrollHeight, 44), maxHeight);
+    input.style.height = `${nextHeight}px`;
+    input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
 
 function appendInlineMarkdown(parent, text) {
     const pattern = /(\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\*[^*\n]+\*)/g;
@@ -176,36 +220,69 @@ function renderSafeMarkdown(parent, markdown) {
 function messageElement(message) {
     const article = document.createElement('article');
     article.className = `chat-message is-${message.speaker}`;
+    const header = document.createElement('div');
+    header.className = 'chat-message-header';
     const label = document.createElement('p');
     label.className = 'chat-message-speaker';
     label.textContent = message.speaker === 'assistant'
         ? 'Assistant'
         : (message.speaker === 'notice' ? 'Context update' : 'You');
+    header.append(label);
+
+    if (message.speaker === 'assistant' && message.text !== '') {
+        const copyButton = document.createElement('button');
+        copyButton.className = 'chat-copy-button';
+        copyButton.type = 'button';
+        copyButton.textContent = 'Copy';
+        copyButton.setAttribute('aria-label', 'Copy answer');
+        copyButton.title = 'Copy answer';
+        copyButton.addEventListener('click', async () => {
+            try {
+                await copyText(message.text);
+                copyButton.textContent = 'Copied';
+                copyButton.setAttribute('aria-label', 'Answer copied');
+                window.setTimeout(() => {
+                    if (!copyButton.isConnected) return;
+                    copyButton.textContent = 'Copy';
+                    copyButton.setAttribute('aria-label', 'Copy answer');
+                }, 1600);
+            } catch {
+                copyButton.textContent = 'Copy failed';
+                copyButton.setAttribute('aria-label', 'Copy failed');
+            }
+        });
+        header.append(copyButton);
+    }
+
     const body = document.createElement('div');
     body.className = 'chat-message-body';
     renderSafeMarkdown(body, message.text);
-    article.append(label, body);
+    if (message.speaker === 'assistant' && message.truncated === true) {
+        const warning = document.createElement('p');
+        warning.className = 'chat-cutoff-warning';
+        warning.textContent = 'Answer was cut off.';
+        body.append(warning);
+    }
+    article.append(header, body);
     return article;
 }
 
 function renderConversation() {
     conversation.replaceChildren();
     if (savedConversation.length === 0) {
-        const empty = document.createElement('p');
-        empty.className = 'chat-empty';
-        empty.textContent = 'Your conversation will appear here. Choose an example or type a question.';
-        conversation.append(empty);
+        conversation.append(emptyState);
+        scrollToLatest(true);
         return;
     }
 
     for (const message of savedConversation) conversation.append(messageElement(message));
-    conversation.scrollTop = conversation.scrollHeight;
+    scrollToLatest(true);
 }
 
 function appendTurnMessage(speaker, text) {
     const node = messageElement({ speaker, text });
     conversation.append(node);
-    conversation.scrollTop = conversation.scrollHeight;
+    scrollToLatest();
     return node;
 }
 
@@ -213,9 +290,15 @@ function appendTypingIndicator() {
     const indicator = document.createElement('div');
     indicator.className = 'chat-typing';
     indicator.setAttribute('role', 'status');
-    indicator.textContent = 'Assistant is replying…';
+    const label = document.createElement('span');
+    label.textContent = 'Assistant is replying';
+    const dots = document.createElement('span');
+    dots.className = 'chat-typing-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    for (let index = 0; index < 3; index += 1) dots.append(document.createElement('span'));
+    indicator.append(label, dots);
     conversation.append(indicator);
-    conversation.scrollTop = conversation.scrollHeight;
+    scrollToLatest();
     return indicator;
 }
 
@@ -244,7 +327,7 @@ function appendContextNotice() {
     writeChatHistory(savedConversation);
     if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
     conversation.append(messageElement(notice));
-    conversation.scrollTop = conversation.scrollHeight;
+    scrollToLatest();
 }
 
 function keepQuestionsOnlyInModelHistory() {
@@ -259,6 +342,7 @@ function setChatFilters(filters) {
     }
 
     activeFilters = filters;
+    updateUseAllDataVisibility();
     // Keep questions for short follow-ups; old answers stay visible but are not sent.
     keepQuestionsOnlyInModelHistory();
     retryRequest = null;
@@ -269,6 +353,7 @@ function setChatFilters(filters) {
 }
 
 function renderFilterStatus(count = null) {
+    updateUseAllDataVisibility();
     filterSummary.textContent = activeFilterText();
     recordCount.textContent = Number.isFinite(count)
         ? `${numberFormat.format(count)} ${count === 1 ? 'record' : 'records'}`
@@ -365,7 +450,8 @@ async function sendMessage(text = input.value, retry = false) {
         });
         if (!response.ok) throw new Error(await responseError(response));
         const payload = await response.json();
-        if (typeof payload?.reply !== 'string' || payload.reply.trim() === '') {
+        if (typeof payload?.reply !== 'string'
+            || (payload.reply.trim() === '' && payload.truncated !== true)) {
             throw new Error('The chat service returned an empty reply. Please try again.');
         }
 
@@ -373,19 +459,27 @@ async function sendMessage(text = input.value, retry = false) {
             { speaker: 'user', text: question },
             { speaker: 'assistant', text: payload.reply },
         ];
+        const visibleAssistantMessage = {
+            ...completedTurn[1],
+            ...(payload.truncated === true ? { truncated: true } : {}),
+        };
         savedConversation = [
             ...savedConversation,
-            ...completedTurn,
+            completedTurn[0],
+            visibleAssistantMessage,
         ].slice(-40);
         modelHistory = [...modelHistory, ...completedTurn].slice(-40);
         writeChatHistory(savedConversation);
         writeChatModelHistory(modelHistory);
         writeChatContextFilters(activeFilters);
         typingIndicator.remove();
-        conversation.append(messageElement({ speaker: 'assistant', text: payload.reply }));
-        conversation.scrollTop = conversation.scrollHeight;
+        conversation.append(messageElement(visibleAssistantMessage));
+        scrollToLatest();
         retryRequest = null;
-        if (input.value.trim() === question) input.value = '';
+        if (input.value.trim() === question) {
+            input.value = '';
+            resizeComposer();
+        }
     } catch (error) {
         retryRequest = { text: question, history: previousHistory };
         input.value = question;
@@ -410,6 +504,9 @@ input.addEventListener('keydown', (event) => {
         form.requestSubmit();
     }
 });
+
+input.addEventListener('input', resizeComposer);
+resizeComposer();
 
 retryButton.addEventListener('click', () => {
     if (retryRequest) void sendMessage(retryRequest.text, true);

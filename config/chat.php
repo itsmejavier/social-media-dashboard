@@ -8,6 +8,6 @@ return [
         'base_url' => 'https://api.openai.com/v1',
         'timeout' => 20,
         'connect_timeout' => 5,
-        'max_output_tokens' => (int) env('CHAT_MAX_OUTPUT_TOKENS', 700),
+        'max_output_tokens' => (int) env('CHAT_MAX_OUTPUT_TOKENS', 1500),
     ],
 ];

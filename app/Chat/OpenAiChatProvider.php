@@ -90,7 +90,27 @@ final class OpenAiChatProvider implements ChatProvider
             throw new ChatProviderException($safeMessage, $clientStatus, $logReason ?: $reason);
         }
 
-        $text = $this->extractText($response->json('output', []));
+        $payload = $response->json();
+        if (! is_array($payload)) {
+            $payload = [];
+        }
+        $isIncomplete = ($payload['status'] ?? null) === 'incomplete';
+        $incompleteDetails = $payload['incomplete_details'] ?? [];
+        $incompleteReason = is_array($incompleteDetails)
+            ? $this->safeCode($incompleteDetails['reason'] ?? null)
+            : null;
+        $text = $this->extractText($payload['output'] ?? []);
+
+        if ($isIncomplete) {
+            Log::warning('OpenAI chat response was incomplete.', [
+                'provider' => 'openai',
+                'status' => 'incomplete',
+                'reason' => $incompleteReason ?? 'unspecified',
+            ]);
+
+            return new ChatResponse($text, true);
+        }
+
         if ($text === '') {
             Log::warning('OpenAI chat response contained no text.', [
                 'provider' => 'openai',

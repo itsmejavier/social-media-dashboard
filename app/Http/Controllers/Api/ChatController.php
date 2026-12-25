@@ -38,7 +38,12 @@ final class ChatController extends Controller
                 $filters,
             );
 
-            return response()->json(['reply' => $response->text]);
+            $payload = ['reply' => $response->text];
+            if ($response->truncated) {
+                $payload['truncated'] = true;
+            }
+
+            return response()->json($payload);
         } catch (ChatProviderException $exception) {
             return response()->json(['message' => $exception->safeMessage], $exception->httpStatus);
         } catch (ValidationException $exception) {

@@ -22,7 +22,7 @@ class OpenAiChatProviderTest extends TestCase
             'chat.openai.base_url' => 'https://api.openai.com/v1',
             'chat.openai.timeout' => 20,
             'chat.openai.connect_timeout' => 5,
-            'chat.openai.max_output_tokens' => 700,
+            'chat.openai.max_output_tokens' => 1500,
         ]);
     }
 
@@ -54,10 +54,35 @@ class OpenAiChatProviderTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer fake-openai-test-key')
             && $request['model'] === 'test-model'
             && $request['instructions'] === 'Use only the supplied context.'
-            && $request['max_output_tokens'] === 700
+            && $request['max_output_tokens'] === 1500
             && $request['store'] === false
             && ! array_key_exists('conversation', $request->data())
         );
+    }
+
+    public function test_it_marks_an_incomplete_max_output_tokens_response_as_truncated(): void
+    {
+        Http::fake([
+            'https://api.openai.com/v1/responses' => Http::response([
+                'status' => 'incomplete',
+                'incomplete_details' => ['reason' => 'max_output_tokens'],
+                'output' => [
+                    [
+                        'type' => 'message',
+                        'content' => [
+                            ['type' => 'output_text', 'text' => "| Platform | GPA |\n|---|---:|\n| X (Twitter) | 3.42 |"],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $response = (new OpenAiChatProvider())->respond([
+            new ChatMessage('user', 'Show a table comparing all platforms.'),
+        ], 'test-model');
+
+        $this->assertSame("| Platform | GPA |\n|---|---:|\n| X (Twitter) | 3.42 |", $response->text);
+        $this->assertTrue($response->truncated);
     }
 
     public static function providerErrors(): array
