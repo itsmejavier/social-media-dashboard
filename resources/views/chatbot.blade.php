@@ -44,6 +44,10 @@
 
     <form id="chat-form" class="chat-composer">
         <label for="chat-input" class="chat-input-label">Your question</label>
+        <div id="chat-recommendations" class="chat-recommendations" aria-label="Suggested questions" hidden>
+            <div id="chat-recommendation-list" class="chat-recommendation-list" role="group" aria-label="Suggested questions"></div>
+            <button id="chat-more-recommendations" class="button button-secondary chat-more-recommendations" type="button">More</button>
+        </div>
         <div class="chat-composer-row">
             <textarea id="chat-input" name="message" rows="1" maxlength="2000" placeholder="Ask a question about this dataset…" required></textarea>
             <button id="chat-send" class="button button-primary" type="submit">Send</button>

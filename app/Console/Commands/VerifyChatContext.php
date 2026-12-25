@@ -36,6 +36,7 @@ class VerifyChatContext extends Command
             $checks = 0;
             $this->verifyKpis($context, $failures, $checks);
             $this->verifyComparisons($context, $failures, $checks);
+            $this->verifyEvidenceScope($context, $failures, $checks);
         } catch (Throwable) {
             $this->error('Could not verify chatbot context; the command made no database changes.');
 
@@ -121,7 +122,7 @@ class VerifyChatContext extends Command
                     $this->compareNumber("{$path}.metrics.{$name}.mean", $metric['mean'], $mean, $failures, $checks);
                 }
 
-                if ($comparison === 'by_primary_platform') {
+                if (in_array($comparison, ['by_daily_usage_category', 'by_primary_platform'], true)) {
                     $impactN = (int) $expected->overall_impact_n;
                     $counts = [
                         'Beneficial' => (int) $expected->impact_beneficial,
@@ -129,6 +130,8 @@ class VerifyChatContext extends Command
                         'Negative' => (int) $expected->impact_negative,
                     ];
                     $this->compareInt("{$path}.overall_impact.n_valid", $actual['overall_impact']['n_valid'], $impactN, $failures, $checks);
+                    $this->compareInt("{$path}.overall_impact.n_missing", $actual['overall_impact']['n_missing'], $groupSize - $impactN, $failures, $checks);
+                    $this->compareBoolean("{$path}.overall_impact.small_sample", $actual['overall_impact']['small_sample'], $impactN < 30, $failures, $checks);
                     foreach ($counts as $label => $count) {
                         $this->compareInt("{$path}.overall_impact.counts.{$label}", $actual['overall_impact']['counts'][$label], $count, $failures, $checks);
                         $share = $impactN === 0 ? null : round(100 * $count / $impactN, 2);
@@ -138,6 +141,15 @@ class VerifyChatContext extends Command
             }
 
             $this->line("Checked {$comparison}: ".$expectedRows->count().' group(s).');
+        }
+    }
+
+    private function verifyEvidenceScope(array $context, array &$failures, int &$checks): void
+    {
+        $checks++;
+        $expected = 'Observational survey data describes group differences and associations; it cannot establish cause and effect.';
+        if (($context['evidence_scope'] ?? null) !== $expected) {
+            $failures[] = 'evidence_scope: observational, non-causal limitation is missing.';
         }
     }
 
@@ -161,6 +173,14 @@ class VerifyChatContext extends Command
         }
         if ((!is_float($actual) && !is_int($actual)) || abs((float) $actual - $expected) > 1e-9) {
             $failures[] = "{$path}: expected {$expected}, got ".var_export($actual, true).'.';
+        }
+    }
+
+    private function compareBoolean(string $path, mixed $actual, bool $expected, array &$failures, int &$checks): void
+    {
+        $checks++;
+        if (!is_bool($actual) || $actual !== $expected) {
+            $failures[] = "{$path}: expected ".($expected ? 'true' : 'false').', got '.var_export($actual, true).'.';
         }
     }
 }

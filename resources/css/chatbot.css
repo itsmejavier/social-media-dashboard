@@ -435,6 +435,69 @@
     border: 0;
 }
 
+.chat-recommendations {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    margin-bottom: var(--space-2);
+}
+
+.chat-recommendations[hidden] {
+    display: none;
+}
+
+.chat-recommendation-list {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--space-2);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.chat-recommendation {
+    display: -webkit-box;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 280px;
+    min-height: 38px;
+    padding: 5px var(--space-3);
+    overflow: hidden;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-muted);
+    color: var(--color-heading);
+    cursor: pointer;
+    font: inherit;
+    font-size: var(--font-sm);
+    font-weight: 650;
+    line-height: 1.25;
+    text-align: left;
+    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.chat-recommendation:hover:not(:disabled) {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+}
+
+.chat-recommendation:disabled {
+    cursor: default;
+    opacity: 0.58;
+}
+
+.chat-recommendation:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+}
+
+.chat-more-recommendations {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
 .chat-composer-row {
     display: flex;
     align-items: flex-end;
@@ -542,6 +605,16 @@
 
     .chat-conversation {
         padding: var(--space-3);
+    }
+
+    .chat-recommendation-list {
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .chat-recommendation {
+        flex: 0 0 min(72vw, 280px);
     }
 
     .chat-message {

@@ -26,7 +26,21 @@ const errorBox = document.getElementById('chat-error');
 const errorMessage = document.getElementById('chat-error-message');
 const retryButton = document.getElementById('chat-retry');
 const exampleButtons = [...document.querySelectorAll('.chat-example')];
+const recommendationsContainer = document.getElementById('chat-recommendations');
+const recommendationList = document.getElementById('chat-recommendation-list');
+const moreRecommendationsButton = document.getElementById('chat-more-recommendations');
 const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const recommendationQuestions = [
+    { question: 'Which platform has the highest share of negative impact?', context: 'comparisons.by_primary_platform.overall_impact.share_percent.Negative' },
+    { question: 'Compare average sleep and stress across platforms.', context: 'comparisons.by_primary_platform.metrics.sleep_duration,stress' },
+    { question: 'Which platform has the most users?', context: 'breakdowns.primary_platform.records' },
+    { question: 'How does sleep duration change across daily usage categories?', context: 'comparisons.by_daily_usage_category.metrics.sleep_duration' },
+    { question: 'What share of 10+ hour users report a negative impact?', context: 'comparisons.by_daily_usage_category[10+ hours].overall_impact.share_percent.Negative' },
+    { question: 'Do late-night users report higher stress?', context: 'comparisons.by_late_night_usage.metrics.stress' },
+    { question: 'Compare GPA between late-night and non-late-night users.', context: 'comparisons.by_late_night_usage.metrics.gpa' },
+    { question: 'What are the key findings for the current filter?', context: 'kpi,breakdowns,comparisons' },
+    { question: "What can't this data tell us about cause and effect?", context: 'evidence_scope' },
+];
 
 let activeFilters = readDashboardFilters();
 let filterDefinitions = [];
@@ -36,6 +50,53 @@ let isReplyPending = false;
 let retryRequest = null;
 let contextVersion = 0;
 let shouldFollowLatest = true;
+let recommendationPage = 0;
+
+function normalizeQuestion(text) {
+    return String(text ?? '')
+        .normalize('NFKC')
+        .toLocaleLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
+}
+
+function unansweredRecommendations() {
+    const asked = new Set([
+        ...savedConversation.filter((message) => message.speaker === 'user').map((message) => normalizeQuestion(message.text)),
+        ...[...conversation.querySelectorAll('.chat-message.is-user .chat-message-body')].map((node) => normalizeQuestion(node.textContent)),
+    ]);
+
+    return recommendationQuestions.filter((item) => !asked.has(normalizeQuestion(item.question)));
+}
+
+function renderRecommendations() {
+    const hasAskedQuestion = savedConversation.some((message) => message.speaker === 'user')
+        || conversation.querySelector('.chat-message.is-user') !== null;
+    const available = unansweredRecommendations();
+    recommendationsContainer.hidden = !hasAskedQuestion || available.length === 0;
+    recommendationList.replaceChildren();
+    if (recommendationsContainer.hidden) return;
+
+    const visibleCount = Math.min(3, available.length);
+    const start = available.length > visibleCount ? (recommendationPage * visibleCount) % available.length : 0;
+    for (let offset = 0; offset < visibleCount; offset += 1) {
+        const item = available[(start + offset) % available.length];
+        const button = document.createElement('button');
+        button.className = 'chat-recommendation';
+        button.type = 'button';
+        button.textContent = item.question;
+        button.title = item.question;
+        button.setAttribute('aria-label', `Ask: ${item.question}`);
+        button.disabled = isReplyPending;
+        button.addEventListener('click', () => {
+            if (!isReplyPending) void sendMessage(item.question, false, true);
+        });
+        recommendationList.append(button);
+    }
+
+    moreRecommendationsButton.hidden = available.length <= visibleCount;
+    moreRecommendationsButton.disabled = isReplyPending;
+}
 
 function updateUseAllDataVisibility() {
     useAllDataButton.hidden = Object.keys(activeFilters).length === 0;
@@ -271,17 +332,20 @@ function renderConversation() {
     conversation.replaceChildren();
     if (savedConversation.length === 0) {
         conversation.append(emptyState);
+        renderRecommendations();
         scrollToLatest(true);
         return;
     }
 
     for (const message of savedConversation) conversation.append(messageElement(message));
+    renderRecommendations();
     scrollToLatest(true);
 }
 
 function appendTurnMessage(speaker, text) {
     const node = messageElement({ speaker, text });
     conversation.append(node);
+    renderRecommendations();
     scrollToLatest();
     return node;
 }
@@ -327,6 +391,7 @@ function appendContextNotice() {
     writeChatHistory(savedConversation);
     if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
     conversation.append(messageElement(notice));
+    renderRecommendations();
     scrollToLatest();
 }
 
@@ -399,6 +464,8 @@ function setBusy(busy, typingIndicator = null) {
     newChatButton.disabled = busy;
     useAllDataButton.disabled = busy;
     exampleButtons.forEach((button) => { button.disabled = busy; });
+    recommendationList.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
+    moreRecommendationsButton.disabled = busy;
     if (!busy) typingIndicator?.remove();
 }
 
@@ -414,7 +481,7 @@ async function responseError(response) {
         : 'The request could not be completed. Please try again.';
 }
 
-async function sendMessage(text = input.value, retry = false) {
+async function sendMessage(text = input.value, retry = false, preserveDraft = false) {
     const question = String(text).trim();
     if (isReplyPending || question === '') return;
 
@@ -426,11 +493,11 @@ async function sendMessage(text = input.value, retry = false) {
         if (conversation.querySelector('.chat-empty')) conversation.replaceChildren();
         appendTurnMessage('user', question);
     } else {
-        input.value = question;
+        if (!preserveDraft) input.value = question;
     }
 
     errorBox.hidden = true;
-    input.value = question;
+    if (!preserveDraft) input.value = question;
     const typingIndicator = appendTypingIndicator();
     setBusy(true, typingIndicator);
 
@@ -474,19 +541,21 @@ async function sendMessage(text = input.value, retry = false) {
         writeChatContextFilters(activeFilters);
         typingIndicator.remove();
         conversation.append(messageElement(visibleAssistantMessage));
+        renderRecommendations();
         scrollToLatest();
         retryRequest = null;
-        if (input.value.trim() === question) {
+        if (!preserveDraft && input.value.trim() === question) {
             input.value = '';
             resizeComposer();
         }
     } catch (error) {
-        retryRequest = { text: question, history: previousHistory };
-        input.value = question;
+        retryRequest = { text: question, history: previousHistory, preserveDraft };
+        if (!preserveDraft) input.value = question;
         errorMessage.textContent = error instanceof TypeError
             ? 'Could not connect to the chat service. Check your connection and try again.'
             : error.message;
         errorBox.hidden = false;
+        renderRecommendations();
     } finally {
         setBusy(false, typingIndicator);
     }
@@ -509,7 +578,7 @@ input.addEventListener('input', resizeComposer);
 resizeComposer();
 
 retryButton.addEventListener('click', () => {
-    if (retryRequest) void sendMessage(retryRequest.text, true);
+    if (retryRequest) void sendMessage(retryRequest.text, true, retryRequest.preserveDraft === true);
 });
 
 newChatButton.addEventListener('click', () => {
@@ -536,6 +605,12 @@ for (const button of exampleButtons) {
         form.requestSubmit();
     });
 }
+
+moreRecommendationsButton.addEventListener('click', () => {
+    if (isReplyPending) return;
+    recommendationPage += 1;
+    renderRecommendations();
+});
 
 const storedContextFilters = readChatContextFilters();
 const contextChanged = storedContextFilters === null || !sameFilters(storedContextFilters, activeFilters);

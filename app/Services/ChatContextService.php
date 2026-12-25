@@ -142,7 +142,7 @@ class ChatContextService
                     'metrics' => $metrics,
                 ];
 
-                if ($comparisonName === 'by_primary_platform') {
+                if (in_array($comparisonName, ['by_daily_usage_category', 'by_primary_platform'], true)) {
                     $impactN = (int) $row->overall_impact_n;
                     $impactCounts = [
                         'Beneficial' => (int) $row->impact_beneficial,
@@ -169,6 +169,7 @@ class ChatContextService
         return [
             'record_count' => $records,
             'applied_filters' => $filters,
+            'evidence_scope' => 'Observational survey data describes group differences and associations; it cannot establish cause and effect.',
             'kpi' => [
                 'daily_usage' => $stat($summary->usage_mean, $summary->usage_n)
                     + ['median' => $number($summary->usage_median)],
