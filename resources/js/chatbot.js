@@ -281,6 +281,8 @@ function renderSafeMarkdown(parent, markdown) {
 function messageElement(message) {
     const article = document.createElement('article');
     article.className = `chat-message is-${message.speaker}`;
+    const content = document.createElement('div');
+    content.className = 'chat-message-content';
     const header = document.createElement('div');
     header.className = 'chat-message-header';
     const label = document.createElement('p');
@@ -324,7 +326,31 @@ function messageElement(message) {
         warning.textContent = 'Answer was cut off.';
         body.append(warning);
     }
-    article.append(header, body);
+    content.append(header, body);
+    if (message.speaker === 'user' || message.speaker === 'assistant') {
+        const avatar = document.createElement('span');
+        avatar.className = `chat-message-avatar is-${message.speaker}-avatar`;
+        avatar.setAttribute('aria-hidden', 'true');
+        if (message.speaker === 'assistant') {
+            avatar.textContent = 'SM';
+        } else {
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            icon.setAttribute('viewBox', '0 0 24 24');
+            icon.setAttribute('focusable', 'false');
+            const head = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            head.setAttribute('cx', '12');
+            head.setAttribute('cy', '8');
+            head.setAttribute('r', '3.1');
+            const shoulders = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            shoulders.setAttribute('d', 'M5.5 20c.5-4 2.8-6 6.5-6s6 2 6.5 6');
+            icon.append(head, shoulders);
+            avatar.append(icon);
+        }
+        if (message.speaker === 'user') article.append(content, avatar);
+        else article.append(avatar, content);
+    } else {
+        article.append(content);
+    }
     return article;
 }
 
@@ -366,7 +392,7 @@ function appendTypingIndicator() {
     return indicator;
 }
 
-function activeFilterText() {
+function activeFilterEntries() {
     const labels = [];
     for (const [name, values] of Object.entries(activeFilters)) {
         const definition = filterDefinitions.find((item) => item.name === name);
@@ -376,10 +402,36 @@ function activeFilterText() {
             if (name === 'late_night_usage') return value === 'true' ? 'Yes' : 'No';
             return option?.label ?? value;
         });
-        labels.push(`${filterName}: ${options.join(', ')}`);
+        labels.push(...options.map((option) => `${filterName}: ${option}`));
     }
 
+    return labels;
+}
+
+function activeFilterText() {
+    const labels = activeFilterEntries();
     return labels.length ? labels.join(' · ') : 'No filters (all data)';
+}
+
+function renderActiveFilterSummary() {
+    const labels = activeFilterEntries();
+    filterSummary.replaceChildren();
+    filterSummary.setAttribute('aria-label', activeFilterText());
+    if (labels.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'chat-no-filters';
+        empty.textContent = 'No filters (all data)';
+        filterSummary.append(empty);
+        return;
+    }
+
+    for (const text of labels) {
+        const chip = document.createElement('span');
+        chip.className = 'chat-filter-chip';
+        chip.textContent = text;
+        chip.title = text;
+        filterSummary.append(chip);
+    }
 }
 
 function appendContextNotice() {
@@ -419,7 +471,7 @@ function setChatFilters(filters) {
 
 function renderFilterStatus(count = null) {
     updateUseAllDataVisibility();
-    filterSummary.textContent = activeFilterText();
+    renderActiveFilterSummary();
     recordCount.textContent = Number.isFinite(count)
         ? `${numberFormat.format(count)} ${count === 1 ? 'record' : 'records'}`
         : 'Record count unavailable';
@@ -440,7 +492,7 @@ async function refreshContext() {
     const query = queryForFilters(activeFilters);
     const suffix = query ? `?${query}` : '';
     recordCount.textContent = 'Loading records…';
-    filterSummary.textContent = activeFilterText();
+    renderActiveFilterSummary();
 
     try {
         const response = await fetch(`/api/social-media/kpi${suffix}`, {
@@ -625,6 +677,6 @@ if (contextChanged && hadConversation) appendContextNotice();
 loadFilterDefinitions()
     .then(() => refreshContext())
     .catch(() => {
-        filterSummary.textContent = activeFilterText();
+        renderActiveFilterSummary();
         recordCount.textContent = 'Record count unavailable';
     });

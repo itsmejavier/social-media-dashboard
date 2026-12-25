@@ -363,12 +363,16 @@ async function loadKpis(token) {
         const payload = await fetchJson(makeApiUrl('/api/social-media/kpi'), controller);
         if (token !== generation) return;
         updateKpis(payload);
-        dashboardStatus.textContent = Number(payload.kpi.records) === 0
-            ? 'No records match the selected filters.'
-            : `${integerFormat.format(payload.kpi.records)} records match the selected filters.`;
+        const records = Number(payload.kpi.records ?? 0);
+        const total = Number(payload.kpi.total_records ?? 0);
+        dashboardStatus.classList.add('is-screen-reader-only');
+        dashboardStatus.textContent = records === 0
+            ? `No records match the selected filters. ${integerFormat.format(records)} of ${integerFormat.format(total)} records.`
+            : `Filtered results updated. ${integerFormat.format(records)} of ${integerFormat.format(total)} records.`;
     } catch (error) {
         if (token !== generation || error.name === 'AbortError') return;
         recordCount.textContent = 'Record count unavailable';
+        dashboardStatus.classList.remove('is-screen-reader-only');
         dashboardStatus.textContent = `Could not load KPI data: ${error.message}`;
     } finally {
         activeControllers.delete(controller);
@@ -1149,6 +1153,7 @@ function scheduleFilterRefresh() {
     updateActiveFilterCount();
     writeDashboardFilters(currentFilters());
     filterError.textContent = '';
+    dashboardStatus.classList.remove('is-screen-reader-only');
     dashboardStatus.textContent = 'Loading filtered results…';
     if (chartObserver) {
         for (const state of chartStates) {
@@ -1188,6 +1193,7 @@ async function initialize() {
     } catch (error) {
         filterError.textContent = `Could not load filter options: ${error.message}`;
         filterCountLabel.textContent = 'Unavailable';
+        dashboardStatus.classList.remove('is-screen-reader-only');
         dashboardStatus.textContent = 'The dashboard cannot start until filter options load.';
     }
 }

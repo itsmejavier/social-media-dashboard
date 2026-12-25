@@ -27,7 +27,7 @@
     <section class="chat-context" aria-label="Current data context">
         <div class="chat-context-copy">
             <p class="chat-context-label">Using dashboard filters</p>
-            <p id="chat-active-filters" class="chat-active-filters" role="status" aria-live="polite">Loading filters…</p>
+            <div id="chat-active-filters" class="chat-active-filters" role="status" aria-live="polite">Loading filters…</div>
         </div>
         <p id="chat-record-count" class="chat-record-count">Loading records…</p>
         <button id="use-all-data" class="button button-secondary" type="button">Use all data</button>
@@ -56,7 +56,11 @@
         </div>
         <div class="chat-composer-row">
             <textarea id="chat-input" name="message" rows="1" maxlength="2000" placeholder="Ask a question about this dataset…" required></textarea>
-            <button id="chat-send" class="button button-primary" type="submit">Send</button>
+            <button id="chat-send" class="button button-primary chat-send-button" type="submit" aria-label="Send" title="Send">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M3.5 11.7 20.5 3.5l-6.2 17-3.2-7.1-7.6-1.7Zm7.6 1.7 4.4-4.3"></path>
+                </svg>
+            </button>
         </div>
         <p class="chat-note">AI answers may be wrong. Observational data, not causal evidence.</p>
 

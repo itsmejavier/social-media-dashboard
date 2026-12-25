@@ -722,6 +722,20 @@ a.sidebar-link:hover {
     font-size: var(--font-sm);
 }
 
+.dashboard-status.is-screen-reader-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
 .kpi-section,
 .chart-section {
     margin-top: var(--space-8);
