@@ -29,13 +29,21 @@
     --radius-md: 12px;
     --radius-lg: 16px;
     --radius-pill: 999px;
+    --radius-control: var(--radius-sm);
+    --radius-panel: var(--radius-lg);
 
     --font-xs: 0.75rem;
     --font-sm: 0.84rem;
     --font-md: 0.94rem;
     --font-lg: 1.08rem;
     --font-xl: 1.4rem;
-    --font-page-title: clamp(1.9rem, 3.7vw, 2.8rem);
+    --font-page-title: clamp(1.55rem, 2.8vw, 2.2rem);
+    --font-button: var(--font-sm);
+    --control-height: 44px;
+    --control-padding-inline: var(--space-4);
+    --focus-ring-color: #4a7d9b;
+    --focus-ring-width: 3px;
+    --focus-ring-offset: 3px;
 
     --sidebar-width: 252px;
     --sidebar-compact-width: 76px;
@@ -64,29 +72,50 @@
 }
 
 .dashboard-layout {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
     min-height: 100vh;
+}
+
+.dashboard-layout::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 0;
+    width: var(--sidebar-width);
+    border-right: 1px solid var(--color-border);
+    background: var(--color-surface);
+    content: "";
+    pointer-events: none;
 }
 
 .dashboard-layout.is-sidebar-collapsed {
     grid-template-columns: var(--sidebar-compact-width) minmax(0, 1fr);
 }
 
+.dashboard-layout.is-sidebar-collapsed::before {
+    width: var(--sidebar-compact-width);
+}
+
 .dashboard-sidebar {
     position: sticky;
     top: 0;
+    align-self: start;
     z-index: 20;
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
     width: 100%;
     height: 100vh;
+    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
     padding: var(--space-6) var(--space-4);
     overflow-x: hidden;
     overflow-y: auto;
-    border-right: 1px solid var(--color-border);
-    background: var(--color-surface);
+    border-right: 0;
+    background: transparent;
 }
 
 .sidebar-brand {
@@ -183,8 +212,18 @@ a.sidebar-link:hover {
     width: 24px;
     place-items: center;
     color: var(--color-accent);
-    font-size: 1.2rem;
     line-height: 1;
+}
+
+.sidebar-icon svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 .coming-soon {
@@ -209,6 +248,8 @@ a.sidebar-link:hover {
 }
 
 .dashboard-main {
+    position: relative;
+    z-index: 1;
     min-width: 0;
     transform-origin: left top;
 }
@@ -353,7 +394,7 @@ a.sidebar-link:hover {
 .kpi-card,
 .chart-card {
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
 }
@@ -468,13 +509,13 @@ a.sidebar-link:hover {
 }
 
 .button {
-    min-height: 40px;
-    padding: 0 var(--space-4);
+    min-height: var(--control-height);
+    padding: 0 var(--control-padding-inline);
     border: 1px solid transparent;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-control);
     cursor: pointer;
     font: inherit;
-    font-size: var(--font-sm);
+    font-size: var(--font-button);
     font-weight: 700;
 }
 
@@ -640,6 +681,15 @@ a.sidebar-link:hover {
     overflow: hidden;
 }
 
+.chart-card.is-layout-stale .vega-embed,
+.chart-card.is-layout-stale .chart-mount svg {
+    max-width: 100%;
+}
+
+.chart-card.is-layout-stale .chart-mount svg {
+    height: auto;
+}
+
 .chart-card-header {
     min-width: 0;
     padding: var(--space-4) var(--space-5) 0;
@@ -734,8 +784,8 @@ a.sidebar-link:hover {
 .button:focus-visible,
 .filter-option input:focus-visible,
 .sidebar-backdrop:focus-visible {
-    outline: 3px solid #4a7d9b;
-    outline-offset: 3px;
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
 }
 
 @keyframes status-spin {
@@ -760,6 +810,11 @@ a.sidebar-link:hover {
         transition: none;
     }
 
+    .dashboard-layout::before,
+    .dashboard-layout.is-sidebar-collapsed::before {
+        display: none;
+    }
+
     .dashboard-sidebar {
         position: fixed;
         top: 0;
@@ -769,6 +824,8 @@ a.sidebar-link:hover {
         width: min(280px, calc(100vw - 48px));
         height: 100dvh;
         padding: var(--space-5);
+        border-right: 1px solid var(--color-border);
+        background: var(--color-surface);
         box-shadow: 16px 0 32px rgb(24 43 61 / 16%);
         transform: translateX(-105%);
         transition: transform 230ms cubic-bezier(0.2, 0.7, 0.2, 1);

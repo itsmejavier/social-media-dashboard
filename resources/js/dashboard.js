@@ -58,11 +58,11 @@ const integerFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 
 const fixedCategoryStyles = {
     Academic_Level: {
         domain: ['High School', 'Undergraduate', 'Postgraduate'],
-        range: ['#fee0d2', '#fc9272', '#de2d26'],
+        range: ['#eb7f73', '#dc574d', '#ae1e2b'],
     },
     Device_Type: {
         domain: ['Smartphone', 'Tablet', 'Laptop/PC'],
-        range: ['#fee0d2', '#fc9272', '#de2d26'],
+        range: ['#eb7f73', '#dc574d', '#ae1e2b'],
     },
     Overall_Impact: {
         domain: ['Beneficial', 'Neutral', 'Negative'],
@@ -70,7 +70,7 @@ const fixedCategoryStyles = {
     },
     Daily_Usage_Category: {
         domain: ['<3 hours', '3-<5 hours', '5-<7 hours', '7-<10 hours', '10+ hours'],
-        range: ['#fee5d9', '#fcae91', '#fb6a4a', '#de2d26', '#a50f15'],
+        range: ['#ef8a7c', '#e9695a', '#d94b3d', '#c52d2f', '#a50f15'],
     },
 };
 const tooltipTitleOverrides = new Map([
@@ -542,12 +542,12 @@ function configureEncoding(encoding, chartName, payload, narrow) {
         if (chartName === 'corr_chart') {
             const short = {
                 Age: 'Age',
-                'Daily Usage (hours)': 'Daily use',
-                'Weekend Extra Hours': 'Weekend extra',
-                'Sleep Duration (hours)': 'Sleep duration',
-                'Sleep Quality Score': 'Sleep quality',
+                'Daily Usage (hours)': 'Daily Use',
+                'Weekend Extra Hours': 'Weekend Extra',
+                'Sleep Duration (hours)': 'Sleep Duration',
+                'Sleep Quality Score': 'Sleep Quality',
                 'Perceived Stress Score': 'Stress',
-                'Mental Health Index': 'Mental health',
+                'Mental Health Index': 'Mental Health',
                 'Academic Performance (GPA)': 'GPA',
             };
             axis.labelExpr = expressionForLabels(short);

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f5f7fa">
     <title>@yield('document-title', 'Social Media Impact')</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @vite('resources/css/app.css')
     @yield('page-assets')
 </head>
@@ -24,11 +25,21 @@
 
             <nav class="sidebar-nav" aria-label="Main navigation">
                 <a class="sidebar-link {{ $activePage === 'dashboard' ? 'is-active' : '' }}" href="/dashboard" @if ($activePage === 'dashboard') aria-current="page" @endif>
-                    <span class="sidebar-icon" aria-hidden="true">▦</span>
+                    <span class="sidebar-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M4 20h16M7 17v-5m5 5V5m5 12v-8"></path>
+                            <path d="m5 9 5-4 4 3 5-5"></path>
+                        </svg>
+                    </span>
                     <span class="sidebar-link-copy">Dashboard</span>
                 </a>
                 <a class="sidebar-link {{ $activePage === 'chatbot' ? 'is-active' : '' }}" href="/chatbot" @if ($activePage === 'chatbot') aria-current="page" @endif>
-                    <span class="sidebar-icon" aria-hidden="true">◌</span>
+                    <span class="sidebar-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3.4A7.5 7.5 0 1 1 20 11.5Z"></path>
+                            <path d="M8.5 11.5h.01m3.49 0h.01m3.49 0h.01"></path>
+                        </svg>
+                    </span>
                     <span class="sidebar-link-copy">Chatbot</span>
                 </a>
             </nav>

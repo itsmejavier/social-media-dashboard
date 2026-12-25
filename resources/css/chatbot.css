@@ -21,13 +21,13 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
     width: min(1180px, calc(100% - 48px));
     max-width: 1180px;
     height: auto;
     min-height: 0;
     margin: 0 auto;
-    padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+    padding: var(--space-2) 0 max(var(--space-2), env(safe-area-inset-bottom));
     overflow: hidden;
 }
 
@@ -51,7 +51,7 @@
 .chatbot-page-header h1 {
     flex: 0 0 auto;
     margin: 0;
-    font-size: clamp(1.45rem, 2vw, 1.8rem);
+    font-size: var(--font-page-title);
 }
 
 .chatbot-page-header .page-intro {
@@ -69,9 +69,9 @@
     gap: var(--space-3);
     min-width: 0;
     margin: 0;
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-panel);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
 }
@@ -117,11 +117,7 @@
     white-space: nowrap;
 }
 
-.chat-context #use-all-data {
-    min-height: 36px;
-    padding: 6px 10px;
-    white-space: nowrap;
-}
+.chat-context #use-all-data { white-space: nowrap; }
 
 .chat-conversation {
     display: flex;
@@ -136,7 +132,7 @@
     overflow-x: hidden;
     overflow-y: auto;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-panel);
     background: var(--color-surface);
     box-shadow: var(--shadow-card);
     overscroll-behavior: contain;
@@ -232,8 +228,8 @@
 .chat-copy-button:focus-visible,
 .chat-example:focus-visible,
 .chat-composer textarea:focus-visible {
-    outline: 3px solid #4a7d9b;
-    outline-offset: 2px;
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
 }
 
 .chat-message-body {
@@ -473,7 +469,7 @@
 .chat-composer-row .button {
     flex: 0 0 auto;
     min-width: 72px;
-    min-height: 44px;
+    min-height: var(--control-height);
 }
 
 .chat-note {
@@ -519,13 +515,13 @@
 @media (max-width: 760px) {
     .chatbot-shell {
         width: calc(100% - 24px);
-        gap: 8px;
+        gap: var(--space-2);
     }
 
     .chat-context {
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 4px var(--space-3);
-        padding: 8px 10px;
+        padding: var(--space-2) var(--space-3);
     }
 
     .chat-context-copy {
@@ -556,8 +552,8 @@
 @media (max-width: 520px) {
     .chatbot-shell {
         width: calc(100% - 16px);
-        gap: 7px;
-        padding-top: 8px;
+        gap: var(--space-2);
+        padding-top: var(--space-2);
     }
 
     .chatbot-page-header {
@@ -576,9 +572,6 @@
 
     .chatbot-page-header > .button {
         flex: 0 0 auto;
-        min-height: 40px;
-        padding: 6px 10px;
-        font-size: var(--font-xs);
         white-space: nowrap;
     }
 
@@ -603,8 +596,8 @@
     }
 
     .chat-composer-row .button {
-        min-width: 60px;
-        padding: 8px 12px;
+        min-width: 72px;
+        padding: 0 var(--control-padding-inline);
     }
 
     .chat-error {
