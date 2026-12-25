@@ -12,10 +12,16 @@
 @section('content')
     <header class="page-header chatbot-page-header">
         <div>
+            <p class="eyebrow">Survey assistant</p>
             <h1>Chatbot</h1>
             <p class="page-intro">Ask about the social media survey results and comparisons.</p>
         </div>
         <button id="new-chat" class="button button-secondary" type="button">New chat</button>
+        <svg class="page-header-art" viewBox="0 0 360 200" aria-hidden="true" focusable="false">
+            <path d="M0 151c47-36 89-46 137-17 46 28 92 34 223-40v106H0z" fill="var(--color-coral-soft)" opacity=".78"></path>
+            <path d="M0 174c62-32 106-30 155-8 48 22 105-1 205-45v79H0z" fill="var(--color-coral)" opacity=".18"></path>
+            <path d="M242 165c22-31 33-67 31-108m0 38c-20-4-32-17-33-37 20 1 34 13 33 37m1 1c20-13 39-12 54 3-14 17-32 18-54-3m-1 19c-18-12-23-29-15-47 18 8 25 23 15 47m1-24c16-18 34-22 52-10-10 20-28 25-52 10" fill="none" stroke="var(--color-accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" opacity=".48"></path>
+        </svg>
     </header>
 
     <section class="chat-context" aria-label="Current data context">

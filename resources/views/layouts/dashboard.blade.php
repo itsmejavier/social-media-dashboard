@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f5f7fa">
+    <meta name="theme-color" content="#f8f3ea">
     <title>@yield('document-title', 'Social Media Impact')</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     @vite('resources/css/app.css')
@@ -43,6 +43,12 @@
                     <span class="sidebar-link-copy">Chatbot</span>
                 </a>
             </nav>
+            <svg class="sidebar-ornament" viewBox="0 0 252 300" aria-hidden="true" focusable="false">
+                <path d="M0 265c40-42 73-43 112-15 37 26 76 20 140-24v74H0z" fill="#343657" opacity=".8"></path>
+                <path d="M0 280c48-35 83-30 121-8 39 23 82 8 131-26v54H0z" fill="#282a4d"></path>
+                <path d="M-8 295c38-42 59-87 78-147" fill="none" stroke="#a4a0ba" stroke-linecap="round" stroke-width="2" opacity=".58"></path>
+                <path d="M34 222C8 214-2 193 3 171c21 2 39 18 31 42m9-30c-3-27 11-48 33-56 7 25-4 47-25 61m-18 57c-27 1-46-13-53-36 24-4 47 8 55 29m14-48c3-24 18-40 41-42 0 23-13 42-36 49" fill="#a4a0ba" opacity=".48"></path>
+            </svg>
         </aside>
 
         <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close navigation menu" hidden></button>

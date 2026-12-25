@@ -43,8 +43,9 @@
 
 .chatbot-page-header > div {
     display: flex;
-    align-items: baseline;
-    gap: var(--space-3);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
     min-width: 0;
 }
 
@@ -264,11 +265,13 @@
 
 .chat-message-body h3 {
     color: var(--color-heading);
+    font-family: var(--font-display);
     font-size: var(--font-lg);
 }
 
 .chat-message-body h4 {
     color: var(--color-heading);
+    font-family: var(--font-display);
     font-size: var(--font-md);
 }
 
