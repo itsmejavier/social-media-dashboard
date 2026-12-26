@@ -1,58 +1,132 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Social Media Impact Dashboard
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A local dashboard for exploring a survey about social media use and selected life outcomes. It helps answer questions such as how daily use, platform, and late-night use compare across sleep, stress, GPA, mental health, and reported overall impact. These are descriptive comparisons, not causal findings.
 
-## About Laravel
+![Dashboard overview](docs/screenshots/dashboard.png)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Key findings
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Full dataset results, checked with read-only aggregate queries against `social_media_records`. Sleep duration has no missing values in the groups below, so its valid `n` equals each group size.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- Mean sleep was **7.67 hours** for daily use below 3 hours (**n = 762**) and **4.59 hours** for daily use of 10+ hours (**n = 300**).
+- **50.0%** of the 10+ hour group reported a negative overall impact (**150 of n = 300** valid impact responses).
+- Mean sleep was **6.43 hours** for late-night users (**Yes; n = 2,644**) and **7.09 hours** for non-late-night users (**No; n = 1,856**).
+- Overall impact across **n = 4,500** valid responses: **Beneficial 81.8% (n = 3,681)**, **Neutral 14.5% (n = 654)**, and **Negative 3.7% (n = 165)**.
 
-## Learning Laravel
+These are observed group differences and shares, not evidence that social media use caused the outcomes.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Features
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### Dashboard
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+- KPI cards for records, daily-use mean and median, sleep duration, mental health, stress, GPA, and overall-impact shares.
+- Seven multi-select filters. Active choices appear as removable chips and apply to the KPI and charts.
+- Fifteen Vega-Lite charts with tooltips, brush/selection interactions where available, responsive sizing, and lazy loading.
+- A light theme with warm neutrals, coral accents, and locally bundled Lora typography.
 
-## Agentic Development
+![Dashboard charts](docs/screenshots/dashboard-charts.png)
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### Chatbot
 
-```bash
-composer require laravel/boost --dev
+- Uses the current dashboard filters and reports the matching record count.
+- Offers three recommendation chips at a time from a curated set; **More** rotates the suggestions.
+- Builds its prompt from filtered aggregate context, not raw records or student IDs.
+- Restricts answers to this dataset, uses the language of the latest question, avoids causal claims, and calls out metric groups with valid `n < 30`.
 
-php artisan boost:install
+![Chatbot](docs/screenshots/chatbot.png)
+
+## Technology
+
+- PHP `^8.3` and Laravel `^13.17`
+- PostgreSQL
+- JavaScript and Vite `^8.0`
+- Vega `6.2.0`, Vega-Lite `6.4.1`, and Vega-Embed `7.0.2`
+- Marimo and Altair for the upstream notebook and chart authoring; Lora is bundled with `@fontsource-variable/lora`
+- Laravel's HTTP client for the optional OpenAI chat provider; a fake provider is available for local use
+
+## Data flow
+
+```text
+Marimo notebook + Altair builders
+        -> exported Vega-Lite specs and manifest
+        -> Laravel API + PostgreSQL aggregates
+        -> Dashboard charts and filtered chatbot context
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The Laravel project keeps the copied manifest and chart specs under `resources/social-media/`. PostgreSQL stores survey rows in `social_media_records`; the chatbot receives aggregate summaries for the selected filters.
 
-## Contributing
+## Dataset
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+The cleaned CSV is supplied separately and is not stored in this repository. Import it from a local path with `social:import`.
 
-## Code of Conduct
+- Dataset source URL: [**Impact of Social Media on Life**](https://www.kaggle.com/datasets/harishyadav0506/impact-of-social-media-on-life)
+- Dataset license: **CC0: Public Domain**
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Local setup (Windows PowerShell)
 
-## Security Vulnerabilities
+Prerequisites: PHP `^8.3` with the PostgreSQL PDO driver, Composer, Node.js/npm, and a local PostgreSQL server.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+1. Install project dependencies and create a local environment file if one does not exist:
 
-## License
+   ```powershell
+   composer install
+   npm install
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   ```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+2. Create a PostgreSQL database in pgAdmin. In `.env`, configure `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` for that database. Set `DB_CONNECTION` to `pgsql` and `DB_PORT` to `5432` for a standard local PostgreSQL setup.
+
+3. Generate the app key and create the tables:
+
+   ```powershell
+   php artisan key:generate
+   php artisan migrate
+   ```
+
+4. Import a cleaned CSV from outside the repository:
+
+   ```powershell
+   php artisan social:import "C:\path\to\Social_media_impact_on_life_clean.csv"
+   ```
+
+   This command replaces the existing rows in `social_media_records` before importing. Use it only when that replacement is intended. Do not add the CSV to this repository.
+
+5. Build the frontend and start the local server:
+
+   ```powershell
+   npm run build
+   php artisan serve --host=127.0.0.1 --port=8000
+   ```
+
+   Open `http://127.0.0.1:8000/dashboard` or `http://127.0.0.1:8000/chatbot`.
+
+## Environment variables
+
+Set the database and chat variables you need in `.env`; refer to `.env.example` for all other Laravel settings. Keep secret values local and never commit `.env`.
+
+- **Database:** `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`.
+- **Chat:** `CHAT_PROVIDER` (`fake` or `openai`) and `CHAT_MODEL`. `CHAT_MAX_OUTPUT_TOKENS` is optional (default `1500`). Set `SOCIAL_OPENAI_API_KEY` only when using the OpenAI provider. The fake provider is the default and needs no API key.
+
+## Verification
+
+```powershell
+npm run build
+php artisan chat:verify-context
+```
+
+`chat:verify-context` checks chatbot aggregate means and valid counts against read-only database aggregates.
+
+### Optional developer check
+
+`social:verify` needs a Marimo `export` directory that is not included in this repository. It compares the 15 chart endpoints across the two export conditions and checks empty-filter responses. Point it to a local export directory, for example:
+
+```powershell
+php artisan social:verify --export-path="C:\projects\social-media-impact\export"
+```
+
+## Limitations
+
+- The survey is observational. It cannot establish cause and effect.
+- Group results with a metric's valid `n < 30` need caution; the chatbot is instructed to identify those groups.
+- AI answers can be wrong and should be checked against the dashboard and source data.
+- There is no login or access control. Run this project locally and do not expose it as a public service.
