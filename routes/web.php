@@ -2,9 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::redirect('/', '/dashboard');
 
 Route::view('/dashboard', 'dashboard')->name('dashboard');
 Route::view('/chatbot', 'chatbot')->name('chatbot');
