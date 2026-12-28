@@ -17,7 +17,7 @@ class SocialVerify extends Command
     public function handle(SocialMediaChartCatalog $catalog): int
     {
         $exportRoot = $this->option('export-path')
-            ?: 'D:/marimo/Impact of Social Media on Life/export';
+            ?: 'D:/marimo/social-media-marimo/export';
         $conditions = [
             'full' => [],
             'tiktok_age_18_20' => [
