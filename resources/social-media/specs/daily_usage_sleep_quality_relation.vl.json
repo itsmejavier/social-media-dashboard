@@ -134,6 +134,7 @@
     {
       "name": "param_cdc06922ae450987",
       "select": {
+        "encodings": ["x"],
         "type": "point",
         "fields": [
           "Sleep_Quality_Score"
